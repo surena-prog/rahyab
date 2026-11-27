@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**"]
+  pull_request:
+    paths-ignore: ["**.md", "docs/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    name: Go core — vet, test, race
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: go.mod is tidy
+        run: go mod tidy -diff
+      - name: vet (gofmt + linux/windows/darwin/android)
+        run: make vet
+      - name: test
+        run: make test
+      - name: race
+        run: make race
+      - name: cross-compile CLI
+        run: make cli-all VERSION="0.0.0-${GITHUB_SHA::7}"
+
+  android:
+    name: Android — aar, debug APK, lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    needs: go
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-gomobile
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+
+      - name: Build rahyab.aar
+        run: |
+          make android VERSION="0.0.0-${GITHUB_SHA::7}"
+          cp dist/rahyab.aar android/app/libs/
+
+      - name: assembleDebug + lint
+        working-directory: android
+        run: ./gradlew assembleDebug lintDebug --no-daemon -Prahyab.versionName="0.0.0-${GITHUB_SHA::7}"
+
+      - name: Upload debug APK (arm64)
+        uses: actions/upload-artifact@v4
+        with:
+          name: rahyab-debug-arm64-v8a
+          path: android/app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
+          retention-days: 14
+
+      - name: Upload lint report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lint-report
+          path: android/app/build/reports/lint-results-debug.html
+          retention-days: 14
+          if-no-files-found: ignore

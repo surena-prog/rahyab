@@ -14,8 +14,9 @@ android {
         applicationId = "app.rahyab"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        // CI passes these from the git tag (see .github/workflows/release.yml).
+        versionCode = prop("rahyab.versionCode").toIntOrNull() ?: 1
+        versionName = prop("rahyab.versionName").ifEmpty { "0.1.0-dev" }
         // Trusted signing keys / mirrors for signed catalog updates.
         buildConfigField("String", "UPDATE_KEYS", "\"${prop("rahyab.updateKeys")}\"")
         buildConfigField("String", "UPDATE_URLS", "\"${prop("rahyab.updateUrls")}\"")
@@ -45,7 +46,12 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            if (prop("rahyab.keystore").isNotEmpty()) signingConfig = signingConfigs.getByName("release")
+            signingConfig = when {
+                prop("rahyab.keystore").isNotEmpty() -> signingConfigs.getByName("release")
+                // Test builds only: installable, but the key changes between CI runs.
+                prop("rahyab.debugSignRelease") == "true" -> signingConfigs.getByName("debug")
+                else -> null
+            }
         }
         debug {
             applicationIdSuffix = ".debug"
@@ -73,7 +79,10 @@ android {
         buildConfig = true
     }
     packaging {
-        jniLibs.useLegacyPackaging = false
+        // Compress the Go core inside the APK (12.7 MB -> ~5 MB per ABI). Most users in Iran
+        // download APKs directly over mobile data / messengers, so file size beats the
+        // small install-time extraction cost. Play (AAB) delivery compresses anyway.
+        jniLibs.useLegacyPackaging = true
         // AndroidX libs ship x86 natives but the Go core has no x86 build: an x86 folder
         // without libgojni.so would make the universal APK crash on x86 devices.
         jniLibs.excludes += "lib/x86/**"

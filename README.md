@@ -1,5 +1,7 @@
 # Rahyab Core (رهیاب)
 
+[![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml) [![Release](../../actions/workflows/release.yml/badge.svg)](../../actions/workflows/release.yml)
+
 هستهٔ چندسکویی Go برای اتصال به **Cloudflare WARP** (MASQUE روی HTTP/3 و HTTP/2، و WireGuard) با **روش‌های ضد DPI** به سبک zapret2، طراحی‌شده برای شبکه‌های ایران.
 
 - بدون روت: decoyهای QUIC/UDP (با TTL اختیاری)، split / disorder / tlsrec / chunk / delay / OOB روی ClientHello، decoyهای WireGuard (شبیه AmneziaWG)
@@ -73,6 +75,10 @@ rahyab.updateUrls=https://mirror1/bundle.json,https://mirror2/bundle.json
 ```
 
 خروجی: APK جداگانه برای arm64-v8a، armeabi-v7a و x86_64 به‌همراه یک APK جامع. minSdk 24 و targetSdk 36. سرویس VPN روی Android 14+ نوع `systemExempted` را امتحان می‌کند و اگر رد شد به `specialUse` برمی‌گردد. برای انتشار در Play باید توضیح specialUse را در کنسول ثبت کنید. کلیدهای WARP از پشتیبان‌گیری ابری و انتقال دستگاه مستثنا هستند.
+
+## CI و انتشار
+
+همهٔ خروجی‌ها با GitHub Actions ساخته می‌شوند. هر push و Pull Request تست و APK دیباگ می‌سازد. با push یک تگ `v*`، همهٔ خروجی‌ها (APK، AAB، aar، CLI، dll، so و xcframework) در Releases منتشر می‌شوند. تنظیم امضا و کلیدها: [`docs/RELEASING.md`](docs/RELEASING.md).
 
 ## مجوز
 

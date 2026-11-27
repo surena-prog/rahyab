@@ -1,0 +1,32 @@
+name: Setup Go, JDK, Android SDK/NDK and gomobile
+description: Toolchain for building rahyab.aar and the Android app.
+inputs:
+  ndk-version:
+    description: Android NDK version (r27c)
+    default: "27.2.12479018"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@v5
+      with:
+        go-version-file: go.mod
+
+    - uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: "17"
+
+    - name: Android SDK packages
+      shell: bash
+      run: |
+        SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+        yes | "$SDKM" --licenses > /dev/null || true
+        "$SDKM" --install "ndk;${{ inputs.ndk-version }}" "platforms;android-36" "build-tools;36.0.0" > /dev/null
+        echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/${{ inputs.ndk-version }}" >> "$GITHUB_ENV"
+
+    - name: gomobile (version pinned in go.mod)
+      shell: bash
+      run: |
+        V=$(go list -m -f '{{.Version}}' golang.org/x/mobile)
+        go install "golang.org/x/mobile/cmd/gomobile@$V" "golang.org/x/mobile/cmd/gobind@$V"
+        gomobile init

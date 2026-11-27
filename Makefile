@@ -1,5 +1,6 @@
 # Rahyab core — build targets. Requires Go >= 1.27.
-# Android/iOS bindings need gomobile:  go install golang.org/x/mobile/cmd/gomobile@latest && gomobile init
+# Android/iOS bindings need gomobile at the version pinned in go.mod:
+#   V=$(go list -m -f '{{.Version}}' golang.org/x/mobile); go install golang.org/x/mobile/cmd/{gomobile,gobind}@$V; gomobile init
 
 VERSION ?= 0.1.0-dev
 LDFLAGS := -s -w -X main.version=$(VERSION)
@@ -31,7 +32,7 @@ cli-all:
 		GOOS=$${t%/*} GOARCH=$${t#*/} CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" \
 			-o $(OUT)/rahyab-$${t%/*}-$${t#*/}$$ext ./cmd/rahyab || exit 1; done
 
-# Android: rahyab.aar (+ sources jar). minSdk 23 matches VpnService features used.
+# Android: rahyab.aar (+ sources jar). -androidapi 24 = the app's minSdk.
 android:
 	mkdir -p $(OUT)
 	gomobile bind -target=android/arm64,android/arm,android/amd64 -androidapi 24 -trimpath -ldflags "$(LDFLAGS) $(ANDROID_LDFLAGS)" \

@@ -1,0 +1,57 @@
+name: گزارش مشکل / Bug report
+description: اتصال برقرار نمی‌شود، برنامه بسته می‌شود یا رفتار نادرست دارد
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        پیش از ارسال، اطلاعات حساب، IP شخصی یا کلید لایسنس را از متن حذف کنید.
+        Please remove account details, personal IPs and license keys before posting.
+  - type: textarea
+    id: what
+    attributes:
+      label: چه اتفاقی افتاد؟ / What happened?
+      description: انتظار داشتید چه شود و در عمل چه شد؟
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: نسخهٔ برنامه / App version
+      placeholder: "0.1.0 (Settings → About)"
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: گوشی و نسخهٔ Android / Device & Android version
+      placeholder: "Samsung A54, Android 14"
+  - type: dropdown
+    id: network
+    attributes:
+      label: شبکه / Network
+      options:
+        - همراه اول (MCI)
+        - ایرانسل (MTN Irancell)
+        - رایتل (RighTel)
+        - Wi-Fi / ADSL / فیبر
+        - سایر / Other
+    validations:
+      required: true
+  - type: input
+    id: strategy
+    attributes:
+      label: روش و پروتکل / Strategy & protocol
+      placeholder: "خودکار، H3"
+  - type: textarea
+    id: diag
+    attributes:
+      label: گزارش عیب‌یابی / Diagnostics report
+      description: تنظیمات ← عیب‌یابی ← اجرا ← اشتراک‌گذاری JSON
+      render: json
+  - type: textarea
+    id: logcat
+    attributes:
+      label: لاگ (در صورت بسته شدن برنامه) / Crash log
+      description: "adb logcat -d | grep -iE 'rahyab|AndroidRuntime'"
+      render: text

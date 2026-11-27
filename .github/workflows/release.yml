@@ -1,0 +1,217 @@
+name: Release
+
+# Push a tag like v0.1.0 (or v0.2.0-beta.1 for a pre-release) to build every
+# artifact and publish a GitHub Release. Manual runs build but do not publish.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version for a test build (no release is published)"
+        default: "0.0.0-manual"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: Compute version
+    runs-on: ubuntu-latest
+    outputs:
+      name: ${{ steps.v.outputs.name }}
+      code: ${{ steps.v.outputs.code }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+    steps:
+      - id: v
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then VER="${GITHUB_REF_NAME#v}"; else VER="$INPUT_VERSION"; fi
+          if ! [[ "$VER" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::version '$VER' is not semver (expected v1.2.3 or v1.2.3-beta.1)"; exit 1
+          fi
+          MA=${BASH_REMATCH[1]}; MI=${BASH_REMATCH[2]}; PA=${BASH_REMATCH[3]}; PRE=${BASH_REMATCH[4]}
+          # Android versionCode: MMmmpp + 2 digits (99 = final, 0..98 = pre-release number)
+          # so v0.2.0-beta.3 < v0.2.0 < v0.2.1.
+          if [ -n "$PRE" ]; then N=$(grep -o '[0-9]*$' <<<"$PRE" || true); N=$((10#${N:-0})); [ "$N" -gt 98 ] && N=98; else N=99; fi
+          CODE=$(( (MA*10000 + MI*100 + PA) * 100 + N ))
+          {
+            echo "name=$VER"
+            echo "code=$CODE"
+            echo "prerelease=$([ -n "$PRE" ] && echo true || echo false)"
+          } >> "$GITHUB_OUTPUT"
+          echo "### Version $VER (Android versionCode $CODE)" >> "$GITHUB_STEP_SUMMARY"
+
+  core:
+    name: CLI + desktop libraries
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Test before release
+        run: make vet test
+      - name: Build CLI + librahyab.so
+        env:
+          VER: ${{ needs.version.outputs.name }}
+        run: |
+          make cli-all linux-so VERSION="$VER"
+          cd dist
+          for f in rahyab-*; do
+            case "$f" in
+              *windows*) zip -q "${f%.exe}-$VER.zip" "$f" ;;
+              *) tar -czf "$f-$VER.tar.gz" "$f" ;;
+            esac
+            rm "$f"
+          done
+          tar -czf "librahyab-linux-amd64-$VER.tar.gz" librahyab.so librahyab.h && rm librahyab.so librahyab.h
+
+      # Not yet verified end-to-end: a failure here must not block the release.
+      - name: Build rahyab.dll (mingw-w64, experimental)
+        continue-on-error: true
+        env:
+          VER: ${{ needs.version.outputs.name }}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq gcc-mingw-w64-x86-64 > /dev/null
+          make windows-dll
+          cd dist && zip -q "rahyab-dll-windows-amd64-$VER.zip" rahyab.dll rahyab.h && rm rahyab.dll rahyab.h
+
+      - run: ls -lh dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: core
+          path: dist/*
+          retention-days: 7
+
+  android:
+    name: Android APK / AAB
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-gomobile
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+
+      - name: Build rahyab.aar
+        run: |
+          make android VERSION="${{ needs.version.outputs.name }}"
+          cp dist/rahyab.aar android/app/libs/
+
+      - name: Release configuration (signing, update keys)
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          UPDATE_KEYS: ${{ vars.RAHYAB_UPDATE_KEYS }}
+          UPDATE_URLS: ${{ vars.RAHYAB_UPDATE_URLS }}
+        run: |
+          P="$HOME/.gradle/gradle.properties"; mkdir -p "$HOME/.gradle"
+          {
+            echo "rahyab.versionName=${{ needs.version.outputs.name }}"
+            echo "rahyab.versionCode=${{ needs.version.outputs.code }}"
+            echo "rahyab.updateKeys=$UPDATE_KEYS"
+            echo "rahyab.updateUrls=$UPDATE_URLS"
+          } >> "$P"
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            {
+              echo "rahyab.keystore=$RUNNER_TEMP/release.jks"
+              echo "rahyab.keystorePassword=$KEYSTORE_PASSWORD"
+              echo "rahyab.keyAlias=$KEY_ALIAS"
+              echo "rahyab.keyPassword=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
+            } >> "$P"
+            echo "SIGNED=true" >> "$GITHUB_ENV"
+          else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 is not set: APKs are signed with a throwaway test key (they cannot update each other). See docs/RELEASING.md."
+            echo "rahyab.debugSignRelease=true" >> "$P"
+            echo "SIGNED=false" >> "$GITHUB_ENV"
+          fi
+          [ -n "$UPDATE_KEYS" ] || echo "::warning::RAHYAB_UPDATE_KEYS is not set: signed catalog updates are disabled in this build."
+
+      - name: assembleRelease (+ bundleRelease when signed)
+        working-directory: android
+        run: |
+          TASKS=(assembleRelease); [ "$SIGNED" = true ] && TASKS+=(bundleRelease)
+          ./gradlew "${TASKS[@]}" --no-daemon
+
+      - name: Collect
+        env:
+          VER: ${{ needs.version.outputs.name }}
+        run: |
+          mkdir -p out
+          SUFFIX=""; [ "$SIGNED" = true ] || SUFFIX="-testkey"
+          for f in android/app/build/outputs/apk/release/app-*-release*.apk; do
+            abi=$(basename "$f" | sed -E 's/^app-(.*)-release.*\.apk$/\1/')
+            cp "$f" "out/rahyab-$VER-$abi$SUFFIX.apk"
+          done
+          if [ "$SIGNED" = true ]; then cp android/app/build/outputs/bundle/release/app-release.aab "out/rahyab-$VER.aab"; fi
+          cp dist/rahyab.aar "out/rahyab-$VER.aar"
+          ls -lh out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: out/*
+          retention-days: 7
+
+  apple:
+    name: iOS/macOS xcframework (experimental)
+    needs: version
+    runs-on: macos-latest
+    timeout-minutes: 45
+    # Not yet verified end-to-end; must not block a release.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: gomobile
+        run: |
+          V=$(go list -m -f '{{.Version}}' golang.org/x/mobile)
+          go install "golang.org/x/mobile/cmd/gomobile@$V" "golang.org/x/mobile/cmd/gobind@$V"
+          gomobile init
+      - name: Build
+        run: |
+          make ios VERSION="${{ needs.version.outputs.name }}"
+          cd dist && zip -qry "Rahyab-${{ needs.version.outputs.name }}.xcframework.zip" Rahyab.xcframework
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apple
+          path: dist/*.xcframework.zip
+          retention-days: 7
+
+  publish:
+    name: Publish GitHub Release
+    needs: [version, core, android, apple]
+    if: ${{ always() && github.ref_type == 'tag' && needs.core.result == 'success' && needs.android.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Checksums
+        run: |
+          cd artifacts && sha256sum -- * | tee SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: Rahyab ${{ needs.version.outputs.name }}
+          prerelease: ${{ needs.version.outputs.prerelease == 'true' }}
+          generate_release_notes: true
+          files: artifacts/*
