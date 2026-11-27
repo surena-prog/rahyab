@@ -75,7 +75,9 @@ TUN mode:    OS TUN fd ─────► SharedDevice.Handle ──────
 | `caps` | تشخیص: TTL در TCP/UDP، OOB، روت/ادمین، وجود `nfqws2`/`winws2` و nft/iptables | |
 | `rawengine` | اجرای موتور zapret2 **فقط برای endpoint تونل** (قانون nft محدود به همان IP/پورت، حذف خودکار) | باینری جدا اجرا می‌شود، لینک نمی‌شود |
 | `probe` | `CheckTrace` و `Store` (امتیازدهی: تأخیر، تأیید دوباره، شکست‌های پیاپی، قدمت نتیجه) | |
-| `engine` | API سطح بالا: حساب، اسکن، اتصال، پایش سلامت و failover | |
+| `routing` | قوانین مسیریابی انتخابی (`proxy`/`direct`/`block` بر اساس دامنه، پسوند، کلیدواژه، CIDR و GeoIP ایران)، `routing.Dialer` برای SOCKS، و `TUNRoutes` (مکمل بازه‌های مستقیم برای `addRoute`) | دادهٔ GeoIP ایران از RIPE NCC داخل باینری |
+| `update` | بستهٔ امضاشدهٔ Ed25519 (کاتالوگ استراتژی، قوانین، endpointها)، دریافت از چند mirror یا import فایل، محافظت در برابر replay و انقضا | |
+| `engine` | API سطح بالا: حساب، اسکن، اتصال، پایش سلامت و failover، اعمال بستهٔ به‌روزرسانی، گزارش عیب‌یابی (`Diagnose`) | |
 | `mobile` | API قابل bind با gomobile (رشته JSON، `Protector`، `Callback`) | |
 | `cbridge` | کتابخانهٔ C (`RahyabInvoke` JSON-RPC، `RahyabNextEvent`، `RahyabFree`) | |
 | `cmd/rahyab` | CLI | |
@@ -196,6 +198,40 @@ ss, _ := eng.Connect(ctx, engine.ConnectOptions{
 
 ---
 
+### ۵.۴ کاهش تأخیر H3 (clamp کردن MSS)
+مسیر QUIC با بسته‌های ~۱۲۰۰ بایتی شروع می‌شود؛ بستهٔ IP داخلی ۱۲۸۰ بایتی در ابتدا جا نمی‌شد و با ICMP «packet too big» برمی‌گشت و هر اتصال TCP جدید چند صد میلی‌ثانیه معطل PMTUD می‌ماند. هسته اکنون MSS بسته‌های SYN (IPv4/IPv6، با به‌روزرسانی افزایشی checksum) را در تونل H3 به **۱۱۶۰** محدود می‌کند (`tunnel/mss.go`). نتیجه روی WARP واقعی: اولین اتصال از ~۲۵۵ms به **۵۷–۶۸ms** رسید. قابل تنظیم با `Config.ClampMSS` (`-1` = خاموش)؛ روی H2 اعمال نمی‌شود.
+
+### ۵.۵ مسیریابی انتخابی (Split routing)
+فرمت قوانین (اولین تطابق برنده است):
+```
+direct suffix:ir            # همهٔ دامنه‌های .ir
+direct domain:digikala.com  # دقیقاً همین دامنه و زیردامنه‌ها
+direct geoip:ir             # بازه‌های IP ایران (RIPE)
+direct geoip:private        # شبکهٔ محلی
+block  keyword:ads
+proxy  cidr:1.1.1.0/24
+default proxy
+```
+- **حالت SOCKS**: `routing.Dialer` برای هر اتصال تصمیم می‌گیرد؛ ترافیک `direct` با سوکت protectشده مستقیم می‌رود و نام‌ها به‌طور پیش‌فرض محلی resolve **نمی‌شوند** (حریم خصوصی؛ در صورت نیاز `ResolveForIPRules`).
+- **حالت TUN (Android/Windows)**: قوانین IP به **مسیرها** تبدیل می‌شوند: `TUNRoutes` کل فضای آدرس منهای بازه‌های مستقیم را برمی‌گرداند تا ترافیک آن بازه‌ها اصلاً وارد VPN نشود. با `MaxRoutes≈600` جدول کوچک می‌ماند (ایران: v4=275، v6=45 مسیر؛ بدون محدودیت ۸۲۱۸/۴۴۴۶). بازه‌های ریزی که حذف می‌شوند امن از تونل می‌روند. قوانین دامنه در TUN فقط از طریق per-app یا DNS قابل اعمال‌اند.
+- قوانین پیش‌فرض ایران `routing.DefaultRulesIR` است و بستهٔ به‌روزرسانی می‌تواند آن را جایگزین کند.
+
+### ۵.۶ به‌روزرسانی امضاشدهٔ کاتالوگ
+روش‌های DPI در ایران سریع تغییر می‌کنند؛ کاتالوگ، قوانین و endpointها بدون انتشار نسخهٔ جدید اپ به‌روز می‌شوند:
+```
+Bundle{version, issued, expires?, min_core, strategies, rules, endpoints{transport: "ip:port,..."}, notes}
+Envelope{payload(base64 JSON), key_id, sig(Ed25519 روی payload)}
+```
+- فقط بسته‌ای پذیرفته می‌شود که با یکی از کلیدهای عمومی داخل اپ (`UpdateKeys`) امضا شده، **نسخه‌اش بزرگ‌تر** از نسخهٔ نصب‌شده (ضد replay/downgrade) و منقضی نشده باشد.
+- توزیع: چند mirror (`UpdateURLs`؛ در صورت اتصال، دریافت از **داخل تونل**) یا فایل آفلاین (پیام‌رسان، QR) با `ImportCatalog`.
+- بسته در `bundle.json` ذخیره و در هر اجرا دوباره اعتبارسنجی می‌شود. کاتالوگ خراب هرگز جایگزین کاتالوگ داخلی نمی‌شود و `rahyab sign` قبل از امضا کاتالوگ و قوانین را اعتبارسنجی می‌کند.
+- کلید خصوصی را آفلاین نگه دارید (`rahyab keygen`).
+
+### ۵.۷ گزارش عیب‌یابی (برای تست میدانی روی اپراتورها)
+`Diagnose` در ~۱۰ ثانیه: DNS (تشخیص پاسخ مسموم `10.10.34.x`)، TLS به API و endpoint MASQUE (تشخیص reset مبتنی بر SNI)، QUIC Initial به endpointهای H3، handshake WireGuard، به‌همراه توانایی‌ها، نسخهٔ کاتالوگ و بهترین استراتژی‌های شبکه. خروجی JSON بدون کلید یا توکن است و یک جمع‌بندی قابل‌فهم دارد (مثلاً «UDP/QUIC مسدود است: masque-h2 را ترجیح دهید»). کاربر یا اپراتور تست می‌تواند آن را برای تیم بفرستد.
+
+---
+
 ## ۶. یکپارچه‌سازی با سکوها
 
 ### Android
@@ -205,8 +241,13 @@ val core = Mobile.newCore(filesDir.path, "cell:" + operatorId, customText,
     callback)
 core.register("all")                                  // بعد از پذیرش ToS
 val addrs = JSONArray(core.addresses("masque"))       // 172.16.0.2 , 2606:...
-val pfd = Builder().setMtu(1280).addAddress(addrs[0], 32).addRoute("0.0.0.0", 0)
-    .addRoute("::", 0).addDnsServer("1.1.1.1").addDisallowedApplication(packageName).establish()
+core.setSplit("ir", "")                               // اختیاری: IPهای ایران خارج از VPN
+val routes = JSONObject(core.tunRoutes(600, "", false)) // {"v4":[...],"v6":[...]}
+val b = Builder().setMtu(1280).addAddress(addrs[0], 32).addDnsServer("1.1.1.1")
+    .addDisallowedApplication(packageName)
+routes.getJSONArray("v4").forEach { p -> b.addRoute(prefix(p), bits(p)) }
+routes.getJSONArray("v6").forEach { p -> b.addRoute(prefix(p), bits(p)) }
+val pfd = b.establish()
 core.startTUN(pfd.detachFd().toLong(), "auto", "masque-h3,masque-h2")
 ```
 - سوکت‌های تونل با `Protector` از VPN مستثنا می‌شوند؛ بدون آن حلقه ایجاد می‌شود.
@@ -225,7 +266,9 @@ RahyabFree(r);
 r = RahyabInvoke("{\"method\":\"start_socks\",\"params\":{\"addr\":\"127.0.0.1:1080\",\"strategy\":\"auto\"}}");
 // رویدادها: حلقه روی RahyabNextEvent(500)
 ```
-متدها: `init, version, caps, strategies, account, set_network, register, license, addresses, scan, cancel_scan, start_socks, start_tun, stop, status, results`.
+متدها: `init, version, caps, strategies, account, set_network, register, license, addresses, scan, cancel_scan, start_socks, start_tun, stop, status, results, set_split, rules, decide, tun_routes, catalog_version, update_import, update_fetch, diagnose`.
+
+گزینه‌های `init` (و `Mobile.newCoreWithOptions`): `data_dir, network_id, custom, zapret_dir, no_raw, interface, device_name, update_keys[], update_urls[], clamp_mss, split ("none"|"ir"|"custom"), rules`.
 - حالت TUN دسکتاپ: `tunnel.CreateTUN` (Windows: wintun.dll + ادمین) و پیکربندی آدرس/مسیر توسط front-end؛ سوکت‌های تونل را با `Interface` به کارت شبکهٔ فیزیکی bind کنید.
 
 ---
@@ -244,7 +287,19 @@ rahyab -network mci connect             # SOCKS5 روی 127.0.0.1:1080 با fail
 rahyab connect -strategy wg-junk-rnd5 -socks 0.0.0.0:1080 -user u -pass p
 rahyab -custom my.txt -zapret /opt/zapret2/nfq2 scan     # استراتژی سفارشی و موتور روت
 rahyab results ; rahyab export-wg ; rahyab license <key>
+rahyab connect -split ir                # سایت‌ها و IPهای ایران مستقیم
+rahyab connect -rules 'block keyword:ads;direct suffix:ir;default proxy'
+rahyab routes -max 600 -count           # مسیرهای TUN برای split
+rahyab report                           # گزارش عیب‌یابی شبکه (‎-json برای ارسال)
+# صاحب محصول:
+rahyab keygen                           # جفت کلید Ed25519
+rahyab sign -key priv.txt -strategies cat.txt -rules rules.txt \
+  -endpoints 'masque-h3=162.159.198.1:443,162.159.198.2:4500' -expires-days 30 -o bundle.json
+# کاربر:
+rahyab -update-key <pub> update -file bundle.json
+rahyab -update-key <pub> -update-url https://a/b.json,https://mirror/b.json update
 ```
+کلیدها و mirrorها در نسخهٔ انتشار با `-ldflags "-X main.updateKeys=... -X main.updateURLs=..."` تعبیه می‌شوند.
 گزینهٔ `-json` خروجی ماشینی می‌دهد؛ `-v` لاگ کامل.
 
 ---
@@ -274,7 +329,11 @@ make linux-so
 | `warp` | چرخهٔ کامل حساب در برابر API جعلی (ثبت، enroll، تکرارناپذیری، ذخیره/بارگذاری، لایسنس، حذف)، **با desync روی TLS خود API** |
 | `tunnel` | wireguard-go واقعی + decoy + SOCKS5 |
 | `engine` | **همهٔ ۱۶ استراتژی MASQUE** (H3 با decoy و H2 با split/tlsrec/oob/fragment) در برابر سرور CONNECT-IP محلی با mTLS و pin کلید؛ اسکن سریع WG با تأیید دوگانه؛ اتصال SOCKS؛ حالت TUN با failover روی همان دستگاه |
-| `rawengine`, `strategy`, `probe`, `mobile`, `netx` | تولید آرگومان/قوانین nft، import zapret2، رتبه‌بندی، API موبایل، protect سوکت |
+| `rawengine`, `strategy`, `probe`, `mobile`, `netx` | تولید آرگومان/قوانین nft، import zapret2، رتبه‌بندی، API موبایل (split و routes)، protect سوکت |
+| `routing` | تطابق دامنه/IP/GeoIP، محاسبهٔ مکمل مسیرها و بودجهٔ مسیر، Dialer |
+| `update` | امضا/تأیید، کلید ناشناس، امضای نادرست، replay، انقضا، mirror خراب |
+| `tunnel` (MSS) | clamp در SYN IPv4/IPv6 و درستی checksum |
+| `cmd/rahyab` | keygen → sign → update، رد کاتالوگ/قوانین/endpoint نامعتبر، `-split`/`-rules`، `routes` |
 
 همه با `-race` تمیز هستند.
 
@@ -282,6 +341,9 @@ make linux-so
 - ثبت دستگاه MASQUE و WireGuard ✔
 - `h3-*` (decoy QUIC با SNI ایرانی/گوگل، TTL=4)، `h2-*` (tlsrec، split، fragment، OOB)، `wg-*` (rnd/DNS/STUN) → `warp=on` ✔
 - اتصال SOCKS5 + curl: `warp=on`، دانلود ۱۰ مگابایت با حدود ۸۹ Mbit/s ✔
+- clamp MSS در H3: تأخیر اولین اتصال ~۲۵۵ms → ۵۷–۶۸ms ✔
+- `connect -split ir` / `-rules-file`: دامنهٔ direct مستقیم و بقیه با `warp=on` ✔
+- `report` روی شبکهٔ واقعی ✔
 
 > این تست‌ها فقط درستی پیاده‌سازی را نشان می‌دهند؛ **کارایی ضد DPI باید روی اپراتورهای ایران** (همراه اول، ایرانسل، مخابرات، شاتل، رایتل، …) با `scan` سنجیده شود و کاتالوگ بر اساس نتایج تنظیم گردد.
 
@@ -300,13 +362,14 @@ make linux-so
 
 ## ۱۱. محدودیت‌های شناخته‌شده و گام‌های بعدی
 
-1. **UI** (مرحلهٔ بعد) — Android ابتدا: صفحهٔ پذیرش ToS، اسکن با نمایش زنده، انتخاب دستی، per-app proxy، کاشی Quick Settings.
-2. **مسیریابی انتخابی** (سایت‌های داخلی مستقیم / GeoIP ایران) — در front-end با `addRoute`/`excludeRoute` یا در SOCKS با قوانین.
-3. **به‌روزرسانی امضاشدهٔ کاتالوگ از راه دور** — فرمت متنی برای این کار طراحی شده؛ امضای Ed25519 و کانال توزیع باید اضافه شود.
-4. در H3، چند صد میلی‌ثانیهٔ اول اتصال تا افزایش MTU مسیر QUIC (PMTUD) بسته‌های ۱۲۸۰ بایتی با ICMP «packet too big» برمی‌گردند (همان رفتار usque). یک bug بن‌بست در این مسیر رفع شده؛ بهینه‌سازی بیشتر (مثلاً clamp کردن MSS) در برنامه است.
-5. iOS: کد Network Extension و یافتن fd رابط utun در front-end.
-6. Windows: نصب wintun و پیکربندی مسیرها در front-end؛ موتور روت با WinDivert نیازمند باینری winws2.
-7. پشتیبانی از ECH و ClientHello با اثرانگشت مرورگر (uTLS-مانند) برای H2 — بررسی شود.
+انجام‌شده در مرحلهٔ ۲: مسیریابی انتخابی، به‌روزرسانی امضاشده، رفع تأخیر H3 با clamp MSS، گزارش عیب‌یابی، تست‌های CLI.
+
+1. **اپ Android** (مرحلهٔ بعد): Kotlin + Jetpack Compose، Material 3، فارسی RTL با فونت وزیرمتن و انگلیسی به‌عنوان زبان دوم، تم روشن/تیره؛ VpnService با protect، fd TUN، `tunRoutes`، per-app، اسکن زنده، Quick Settings.
+2. split بر اساس دامنه در حالت TUN (نیازمند DNS داخلی یا per-app) — فعلاً فقط قوانین IP در TUN.
+3. iOS: کد Network Extension و یافتن fd رابط utun در front-end.
+4. Windows: نصب wintun و پیکربندی مسیرها در front-end؛ موتور روت با WinDivert نیازمند باینری winws2.
+5. پشتیبانی از ECH و ClientHello با اثرانگشت مرورگر (uTLS-مانند) برای H2 — بررسی شود.
+6. ساخت واقعی aar/xcframework و dll ویندوز (نیازمند gomobile/NDK و mingw) و اجرای واقعی `rawengine` با nfqws2.
 
 ---
 

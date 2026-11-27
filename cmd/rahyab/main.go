@@ -23,8 +23,10 @@ import (
 
 	"github.com/rahyab/rahyab-core/engine"
 	"github.com/rahyab/rahyab-core/netx"
+	"github.com/rahyab/rahyab-core/routing"
 	"github.com/rahyab/rahyab-core/strategy"
 	"github.com/rahyab/rahyab-core/tunnel"
+	"github.com/rahyab/rahyab-core/update"
 	"github.com/rahyab/rahyab-core/warp"
 )
 
@@ -47,6 +49,11 @@ commands:
   connect                  connect (SOCKS5 proxy, or TUN with --tun-fd)
   export-wg                print the WireGuard profile as a wg-quick config
   results                  show remembered results for the network
+  report                   diagnose the network (DPI/blocking) and print a shareable report
+  routes                   print the TUN routes for split routing (Iranian IPs direct)
+  update                   install a signed catalog bundle (-file or the -update-url mirrors)
+  keygen                   create an Ed25519 key pair for signing bundles (product owner)
+  sign                     sign a catalog bundle (product owner)
   version
 
 global flags:
@@ -54,8 +61,14 @@ global flags:
 
 type globals struct {
 	data, network, custom, zapret, iface string
+	updateKeys, updateURLs               string
+	mss                                  int
 	noRaw, verbose, jsonOut              bool
 }
+
+// Trusted bundle keys and mirrors; release builds set them with
+// -ldflags "-X main.updateKeys=... -X main.updateURLs=...".
+var updateKeys, updateURLs string
 
 func main() {
 	var g globals
@@ -66,6 +79,9 @@ func main() {
 	fs.StringVar(&g.custom, "custom", "", "file with custom strategies (text format)")
 	fs.StringVar(&g.zapret, "zapret", "", "directory with nfqws2/winws2 for root-only strategies")
 	fs.StringVar(&g.iface, "iface", "", "bind tunnel sockets to this interface (protects them from a system VPN)")
+	fs.StringVar(&g.updateKeys, "update-key", updateKeys, "trusted Ed25519 public keys for catalog bundles (comma separated, base64)")
+	fs.StringVar(&g.updateURLs, "update-url", updateURLs, "catalog bundle mirrors (comma separated)")
+	fs.IntVar(&g.mss, "mss", 0, "TCP MSS clamp for MASQUE HTTP/3 (0 = 1160, -1 = off)")
 	fs.BoolVar(&g.noRaw, "no-raw", false, "never use the root engine")
 	fs.BoolVar(&g.verbose, "v", false, "verbose logs")
 	fs.BoolVar(&g.jsonOut, "json", false, "JSON output")
@@ -86,8 +102,16 @@ func main() {
 		log.SetOutput(io.Discard)
 		_ = os.Setenv("QUIC_GO_DISABLE_RECEIVE_BUFFER_WARNING", "true")
 	}
-	if cmd == "version" {
+	switch cmd {
+	case "version":
 		fmt.Println(version)
+		return
+	case "keygen", "sign", "routes":
+		// Offline commands: no engine, no state directory.
+		if err := offline(os.Stdout, cmd, args); err != nil {
+			fmt.Fprintln(os.Stderr, "error:", err)
+			os.Exit(1)
+		}
 		return
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -126,6 +150,9 @@ func newEngine(g globals) (*engine.Engine, error) {
 		Custom:     custom,
 		NetworkID:  g.network,
 		DeviceName: "rahyab",
+		UpdateKeys: split(g.updateKeys),
+		UpdateURLs: split(g.updateURLs),
+		ClampMSS:   g.mss,
 		Logf:       logf,
 		OnEvent: func(ev engine.Event) {
 			if g.verbose {
@@ -316,9 +343,16 @@ func run(ctx context.Context, g globals, cmd string, args []string) error {
 		tunFD := fl.Int("tun-fd", -1, "use an already configured TUN file descriptor instead of SOCKS5")
 		failover := fl.Bool("failover", true, "switch strategy automatically when the link fails")
 		trs := fl.String("transport", "", "restrict auto mode to these transports")
+		splitMode := fl.String("split", "", "split routing: ir = Iranian sites/IPs direct (SOCKS mode); none")
+		rulesFile := fl.String("rules-file", "", "routing rules file (overrides -split)")
+		rulesText := fl.String("rules", "", "routing rules inline, ';' separated (overrides -split)")
 		_ = fl.Parse(args)
+		rules, err := loadRules(e, *splitMode, *rulesFile, *rulesText)
+		if err != nil {
+			return err
+		}
 		o := engine.ConnectOptions{
-			Strategy: *sid, Transports: split(*trs), AutoFailover: *failover, Verify: true,
+			Strategy: *sid, Transports: split(*trs), AutoFailover: *failover, Verify: true, Rules: rules,
 			OnState: func(state, detail string) { logger.Printf("%s %s", state, detail) },
 		}
 		if *tunFD >= 0 {
@@ -328,6 +362,10 @@ func run(ctx context.Context, g globals, cmd string, args []string) error {
 			}
 			o.Device = dev
 			o.Verify = false
+			if rules != nil {
+				logger.Printf("note: in TUN mode split routing is done with routes (see: rahyab routes)")
+				o.Rules = nil
+			}
 		} else {
 			o.SOCKSAddr, o.SOCKSUser, o.SOCKSPassword = *socks, *user, *pass
 		}
@@ -362,8 +400,236 @@ func run(ctx context.Context, g globals, cmd string, args []string) error {
 			fmt.Printf("%-18s ok=%d fail=%d avg=%.0fms confirmed=%v endpoint=%s\n", id, r.Successes, r.Failures, r.AvgLatencyMs, r.Confirmed, r.Endpoint)
 		}
 		return nil
+
+	case "report":
+		rep := e.Diagnose(ctx)
+		if g.jsonOut {
+			return printJSON(rep)
+		}
+		printReport(os.Stdout, rep)
+		return nil
+
+	case "update":
+		fl := flag.NewFlagSet(cmd, flag.ExitOnError)
+		file := fl.String("file", "", "import a bundle file instead of fetching")
+		_ = fl.Parse(args)
+		var b *update.Bundle
+		if *file != "" {
+			data, err := os.ReadFile(*file)
+			if err != nil {
+				return err
+			}
+			b, err = e.ImportCatalog(data)
+			if err != nil {
+				return err
+			}
+		} else {
+			b, err = e.UpdateCatalog(ctx, nil)
+			if errors.Is(err, update.ErrOld) {
+				fmt.Printf("catalog is up to date (version %d)\n", e.CatalogVersion())
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+		}
+		list, _ := e.Strategies()
+		fmt.Printf("installed catalog version %d (%d strategies)\n", b.Version, len(list))
+		if b.Notes != "" {
+			fmt.Println(b.Notes)
+		}
+		return nil
 	}
 	return fmt.Errorf("unknown command %q (run rahyab -h)", cmd)
+}
+
+// loadRules builds the router for connect. Order: inline > file > -split.
+func loadRules(e *engine.Engine, mode, file, inline string) (*routing.Router, error) {
+	text := ""
+	switch {
+	case inline != "":
+		text = strings.ReplaceAll(inline, ";", "\n")
+	case file != "":
+		b, err := os.ReadFile(file)
+		if err != nil {
+			return nil, err
+		}
+		text = string(b)
+	case mode == "ir":
+		text = e.Rules()
+	case mode == "", mode == "none":
+		return nil, nil
+	default:
+		return nil, fmt.Errorf("unknown -split %q (ir, none)", mode)
+	}
+	return routing.Parse(text)
+}
+
+func printReport(w io.Writer, r engine.Report) {
+	fmt.Fprintf(w, "rahyab %s  %s  network=%s  catalog=v%d  %s\n", r.Core, r.OS, r.Network, r.Catalog, r.Time.Format(time.RFC3339))
+	fmt.Fprintf(w, "registered: masque=%v wireguard=%v   caps: udp-ttl=%v tcp-ttl=%v oob=%v root=%v raw=%v\n\n",
+		r.Registered["masque"], r.Registered["wireguard"], r.Caps.UDPTTL, r.Caps.TCPTTL, r.Caps.OOB, r.Caps.Root, r.Caps.RawEngine)
+	sort.SliceStable(r.Checks, func(i, j int) bool { return r.Checks[i].Name < r.Checks[j].Name })
+	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(tw, "CHECK\tTARGET\tRESULT\tMS\tDETAIL")
+	for _, c := range r.Checks {
+		res := "ok"
+		if !c.OK {
+			res = "FAIL"
+			if c.Verdict != "" {
+				res += " (" + c.Verdict + ")"
+			}
+		}
+		d := c.Detail
+		if len(d) > 60 {
+			d = d[:57] + "..."
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%d\t%s\n", c.Name, c.Target, res, c.Ms, d)
+	}
+	tw.Flush()
+	if len(r.Best) > 0 {
+		fmt.Fprintf(w, "\nbest strategies here: %s\n", strings.Join(r.Best, ", "))
+	}
+	fmt.Fprintln(w)
+	for _, s := range r.Summary {
+		fmt.Fprintln(w, "* "+s)
+	}
+}
+
+// offline runs commands that need no engine.
+func offline(out io.Writer, cmd string, args []string) error {
+	switch cmd {
+	case "keygen":
+		priv, pub, err := update.GenerateKey()
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "public:  %s\nprivate: %s\n# keep the private key offline; ship the public key in the app (-update-key)\n", pub, priv)
+		return nil
+
+	case "sign":
+		fl := flag.NewFlagSet(cmd, flag.ContinueOnError)
+		keyFile := fl.String("key", "", "file with the base64 private key (or env RAHYAB_SIGN_KEY)")
+		ver := fl.Int64("version", 0, "bundle version, strictly increasing (default: unix time)")
+		strat := fl.String("strategies", "", "strategy catalog file (full replacement; empty = keep built-in)")
+		rules := fl.String("rules", "", "routing rules file")
+		eps := fl.String("endpoints", "", "endpoints: transport=ip:port,ip:port;transport=...")
+		notes := fl.String("notes", "", "release notes")
+		days := fl.Int("expires-days", 0, "expire after N days (0 = never)")
+		outFile := fl.String("o", "", "output file (default stdout)")
+		if err := fl.Parse(args); err != nil {
+			return err
+		}
+		key := os.Getenv("RAHYAB_SIGN_KEY")
+		if *keyFile != "" {
+			b, err := os.ReadFile(*keyFile)
+			if err != nil {
+				return err
+			}
+			key = strings.TrimSpace(string(b))
+		}
+		if key == "" {
+			return errors.New("sign: -key or RAHYAB_SIGN_KEY required")
+		}
+		b := &update.Bundle{Version: *ver, Issued: time.Now().UTC(), Notes: *notes, MinCore: version}
+		if b.Version == 0 {
+			b.Version = b.Issued.Unix()
+		}
+		if *days > 0 {
+			b.Expires = b.Issued.Add(time.Duration(*days) * 24 * time.Hour)
+		}
+		if *strat != "" {
+			data, err := os.ReadFile(*strat)
+			if err != nil {
+				return err
+			}
+			// Refuse to publish a catalog that does not parse.
+			bad := 0
+			list, err := strategy.ParseList(string(data), func(line int, err error) {
+				bad++
+				fmt.Fprintf(os.Stderr, "strategies line %d: %v\n", line, err)
+			})
+			if err != nil || bad > 0 || len(list) == 0 {
+				return errors.New("sign: strategy catalog has errors")
+			}
+			b.Strategies = string(data)
+		}
+		if *rules != "" {
+			data, err := os.ReadFile(*rules)
+			if err != nil {
+				return err
+			}
+			if _, err := routing.Parse(string(data)); err != nil {
+				return fmt.Errorf("sign: rules: %w", err)
+			}
+			b.Rules = string(data)
+		}
+		if *eps != "" {
+			b.Endpoints = map[string]string{}
+			for _, part := range strings.Split(*eps, ";") {
+				t, list, ok := strings.Cut(part, "=")
+				if !ok {
+					return fmt.Errorf("sign: bad -endpoints part %q", part)
+				}
+				for _, a := range split(list) {
+					if _, err := netip.ParseAddrPort(a); err != nil {
+						return fmt.Errorf("sign: endpoint %q: %w", a, err)
+					}
+				}
+				b.Endpoints[strings.TrimSpace(t)] = list
+			}
+		}
+		data, err := update.Sign(b, key)
+		if err != nil {
+			return err
+		}
+		if *outFile == "" {
+			_, err = out.Write(append(data, '\n'))
+			return err
+		}
+		return os.WriteFile(*outFile, data, 0o644)
+
+	case "routes":
+		fl := flag.NewFlagSet(cmd, flag.ContinueOnError)
+		rulesFile := fl.String("rules-file", "", "rules file (default: built-in Iran rules)")
+		maxRoutes := fl.Int("max", 600, "route budget (0 = exact)")
+		exclude := fl.String("exclude", "", "extra prefixes to keep outside the tunnel")
+		no6 := fl.Bool("no-ipv6", false, "IPv4 routes only")
+		count := fl.Bool("count", false, "print only the counts")
+		if err := fl.Parse(args); err != nil {
+			return err
+		}
+		text := routing.DefaultRulesIR
+		if *rulesFile != "" {
+			b, err := os.ReadFile(*rulesFile)
+			if err != nil {
+				return err
+			}
+			text = string(b)
+		}
+		r, err := routing.Parse(text)
+		if err != nil {
+			return err
+		}
+		o := routing.RouteOptions{MaxRoutes: *maxRoutes, NoIPv6: *no6}
+		for _, x := range split(*exclude) {
+			p, err := netip.ParsePrefix(x)
+			if err != nil {
+				return err
+			}
+			o.Exclude = append(o.Exclude, p)
+		}
+		v4, v6 := routing.TUNRoutes(r, o)
+		if *count {
+			fmt.Fprintf(out, "ipv4=%d ipv6=%d\n", len(v4), len(v6))
+			return nil
+		}
+		for _, p := range append(v4, v6...) {
+			fmt.Fprintln(out, p)
+		}
+		return nil
+	}
+	return fmt.Errorf("unknown command %q", cmd)
 }
 
 func printResult(w io.Writer, r engine.TestResult) {

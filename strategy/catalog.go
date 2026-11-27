@@ -24,7 +24,21 @@ func BuiltIn() []*Strategy {
 // Load returns built-ins followed by custom strategies (custom ids are
 // prefixed with "custom-" to never shadow a built-in).
 func Load(customText string, onError func(int, error)) []*Strategy {
+	return LoadCatalog("", customText, onError)
+}
+
+// BuiltInText returns the embedded catalog text.
+func BuiltInText() string { return catalogText }
+
+// LoadCatalog is Load with a replacement catalog (e.g. a verified remote
+// update); empty catalogText means the built-in one.
+func LoadCatalog(catalogText, customText string, onError func(int, error)) []*Strategy {
 	list := BuiltIn()
+	if catalogText != "" {
+		if l, err := ParseList(catalogText, nil); err == nil && len(l) > 0 {
+			list = l
+		}
+	}
 	custom, _ := ParseList(customText, onError)
 	for _, c := range custom {
 		if !strings.HasPrefix(c.ID, "custom-") {

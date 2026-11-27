@@ -189,7 +189,7 @@ func (e *Engine) up(ctx context.Context, s *strategy.Strategy, ep netip.AddrPort
 				Dialer: e.cfg.Dialer, UDP: udp, TCP: tcp, Timeout: o.timeout, OnDecoys: onDecoys,
 			})
 		}
-		m, err := tunnel.StartMasque(ctx, tunnel.MasqueConfig{Dial: dial, Device: dev, Reconnect: o.reconnect, OnState: o.onState})
+		m, err := tunnel.StartMasque(ctx, tunnel.MasqueConfig{Dial: dial, Device: dev, Reconnect: o.reconnect, OnState: o.onState, ClampMSS: e.cfg.ClampMSS})
 		if err != nil {
 			l.close()
 			_ = dev.Close()

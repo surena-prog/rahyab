@@ -95,3 +95,10 @@ func (d *Dialer) Resolver() *net.Resolver {
 		},
 	}
 }
+
+// DialContext dials any network ("tcp", "udp", ...) outside the VPN; host
+// names are resolved with the protected resolver.
+func (d *Dialer) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
+	nd := &net.Dialer{Timeout: d.timeout(), Control: d.Control, Resolver: d.Resolver()}
+	return nd.DialContext(ctx, network, address)
+}

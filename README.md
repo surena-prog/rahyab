@@ -18,6 +18,9 @@ go build -o rahyab ./cmd/rahyab
 ./rahyab -network mci scan -quick
 ./rahyab -network mci connect           # SOCKS5 روی 127.0.0.1:1080
 curl --socks5-hostname 127.0.0.1:1080 https://www.cloudflare.com/cdn-cgi/trace
+./rahyab connect -split ir              # سایت‌های ایرانی مستقیم
+./rahyab report                         # عیب‌یابی شبکه (DNS مسموم، reset، QUIC، WG)
+./rahyab -update-key <pub> update -file bundle.json   # کاتالوگ امضاشده
 ```
 
 ## ساختار
@@ -29,6 +32,7 @@ warp         API و حساب WARP، MASQUE    tunnel     MASQUE pump، WireGuard
 strategy     استراتژی‌ها و کاتالوگ       desync     روش‌های ضد DPI بدون روت
 tlsx quicx blobs  ابزار پروتکل           caps rawengine  توانایی دستگاه و موتور روت
 probe        trace و امتیازدهی           netx       protect سوکت / bind به interface
+routing      split routing و GeoIP ایران update     بستهٔ امضاشدهٔ Ed25519
 ```
 
 ## ساخت و تست

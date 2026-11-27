@@ -41,3 +41,41 @@ func TestCoreBasics(t *testing.T) {
 		t.Fatal("addresses without account must fail")
 	}
 }
+
+func TestSplitAndRoutes(t *testing.T) {
+	core, err := NewCoreWithOptions(`{"data_dir":"`+t.TempDir()+`","network_id":"t","split":"ir"}`, nil, &cb{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if core.Decide("digikala.com") != "direct" || core.Decide("google.com") != "proxy" {
+		t.Fatal("ir split", core.Decide("digikala.com"))
+	}
+	var r struct {
+		V4, V6 []string
+		Split  bool
+	}
+	s, err := core.TUNRoutes(600, "", false)
+	if err != nil || json.Unmarshal([]byte(s), &r) != nil {
+		t.Fatal(err, s)
+	}
+	if !r.Split || len(r.V4) < 10 || len(r.V4)+len(r.V6) > 700 {
+		t.Fatalf("routes: split=%v v4=%d v6=%d", r.Split, len(r.V4), len(r.V6))
+	}
+	if err := core.SetSplit("custom", "block keyword:ads\ndefault proxy"); err != nil {
+		t.Fatal(err)
+	}
+	if core.Decide("ads.x.com") != "block" || !strings.Contains(core.Rules(), "keyword:ads") {
+		t.Fatal("custom rules")
+	}
+	if err := core.SetSplit("custom", "nonsense here"); err == nil {
+		t.Fatal("bad rules accepted")
+	}
+	_ = core.SetSplit("none", "")
+	s, _ = core.TUNRoutes(600, "", true)
+	if s != `{"v4":["0.0.0.0/0"],"v6":[],"split":false}` {
+		t.Fatal(s)
+	}
+	if _, err := core.ImportCatalog("{}"); err == nil {
+		t.Fatal("import without keys")
+	}
+}

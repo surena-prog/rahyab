@@ -52,7 +52,7 @@ type ScanOptions struct {
 // then catalog order; controls (plain) last.
 func (e *Engine) candidates(f strategy.Filter) []*strategy.Strategy {
 	f.Caps = e.caps
-	list, _ := strategy.Select(e.all, f)
+	list, _ := strategy.Select(e.strategies(), f)
 	known := map[string]int{}
 	for i, id := range e.store.Best(e.network()) {
 		known[id] = i

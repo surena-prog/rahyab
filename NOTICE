@@ -37,3 +37,10 @@ service before a device is registered.
 
 Full license texts must be shipped with binary distributions
 (e.g. in the app's "Open-source licenses" screen).
+
+Data
+----
+* routing/data/geoip-ir.txt — derived from the RIPE NCC RIPEstat
+  country-resource-list for IR (https://stat.ripe.net/, query 2026-11-26),
+  prefixes collapsed. RIPE NCC data is provided under the RIPE NCC terms of
+  use (https://www.ripe.net/manage-ips-and-asns/db/support/documentation/terms).

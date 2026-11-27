@@ -117,6 +117,27 @@ func dispatch(req request) (any, error) {
 		return raw(c.Status()), nil
 	case "results":
 		return raw(c.Results()), nil
+	case "set_split":
+		return "ok", c.SetSplit(str("mode"), str("rules"))
+	case "rules":
+		return map[string]string{"active": c.Rules(), "default": c.DefaultRules()}, nil
+	case "decide":
+		return c.Decide(str("host")), nil
+	case "tun_routes":
+		maxRoutes, _ := p["max_routes"].(float64)
+		no6, _ := p["no_ipv6"].(bool)
+		s, err := c.TUNRoutes(int(maxRoutes), str("exclude"), no6)
+		return raw(s), err
+	case "catalog_version":
+		return c.CatalogVersion(), nil
+	case "update_import":
+		s, err := c.ImportCatalog(str("bundle"))
+		return raw(s), err
+	case "update_fetch":
+		s, err := c.UpdateCatalog()
+		return raw(s), err
+	case "diagnose":
+		return raw(c.Diagnose()), nil
 	}
 	return nil, errors.New("unknown method " + req.Method)
 }

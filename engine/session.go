@@ -14,6 +14,7 @@ import (
 	"golang.zx2c4.com/wireguard/tun"
 	"golang.zx2c4.com/wireguard/tun/netstack"
 
+	"github.com/rahyab/rahyab-core/routing"
 	"github.com/rahyab/rahyab-core/strategy"
 	"github.com/rahyab/rahyab-core/tunnel"
 )
@@ -42,6 +43,9 @@ type ConnectOptions struct {
 	// HealthInterval between health checks (default 15s).
 	HealthInterval time.Duration
 	OnState        func(state, detail string)
+	// Rules split traffic in SOCKS mode (e.g. Iranian sites direct). In TUN
+	// mode use routing.TUNRoutes when configuring the platform VPN instead.
+	Rules *routing.Router
 }
 
 // Session is a running connection.
@@ -125,7 +129,11 @@ func (e *Engine) Connect(ctx context.Context, o ConnectOptions) (*Session, error
 		return nil, err
 	}
 	if o.SOCKSAddr != "" {
-		ss.socks = &tunnel.SOCKS5{Up: &ss.up, Addr: o.SOCKSAddr, User: o.SOCKSUser, Password: o.SOCKSPassword, Logf: e.cfg.Logf}
+		var up tunnel.Upstream = &ss.up
+		if o.Rules != nil {
+			up = &routing.Dialer{Router: o.Rules, Proxy: &ss.up, Direct: e.cfg.Dialer, Resolver: e.cfg.Dialer.Resolver()}
+		}
+		ss.socks = &tunnel.SOCKS5{Up: up, Addr: o.SOCKSAddr, User: o.SOCKSUser, Password: o.SOCKSPassword, Logf: e.cfg.Logf}
 		if o.Device != nil {
 			// TUN mode: SOCKS through the tunnel needs its own stack; the
 			// platform normally routes apps via the TUN instead.
@@ -342,6 +350,17 @@ func (ss *Session) Err() error { return ss.err }
 // SOCKSAddr returns the SOCKS5 listen address ("" in TUN mode).
 func (ss *Session) SOCKSAddr() string {
 	return ss.socksAddr
+}
+
+// Dialer returns a dialer through the tunnel (SOCKS mode), e.g. for
+// UpdateCatalog when the mirrors are blocked; nil in TUN mode.
+func (ss *Session) Dialer() routing.ContextDialer {
+	ss.mu.Lock()
+	defer ss.mu.Unlock()
+	if ss.tnet == nil {
+		return nil
+	}
+	return &ss.up
 }
 
 // Status is a snapshot for UI.

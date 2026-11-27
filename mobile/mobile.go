@@ -7,6 +7,8 @@
 //	core = Mobile.newCore(filesDir, "wifi:" + ssid, customText, protector, callback)
 //	core.register("all")                 // after the user accepted the WARP ToS
 //	val addrs = core.addresses("masque") // JSON array, configure VpnService.Builder
+//	core.setSplit("ir", "")              // optional: Iranian IPs bypass the VPN
+//	val routes = core.tunRoutes(600, "", false) // JSON {"v4":[..],"v6":[..]} -> builder.addRoute
 //	val pfd = builder.establish()
 //	core.startTUN(pfd.detachFd().toLong(), "auto", "masque-h3,masque-h2")
 //
@@ -17,13 +19,17 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"net/netip"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/rahyab/rahyab-core/engine"
 	"github.com/rahyab/rahyab-core/netx"
+	"github.com/rahyab/rahyab-core/routing"
 	"github.com/rahyab/rahyab-core/tunnel"
+	"github.com/rahyab/rahyab-core/update"
 	"github.com/rahyab/rahyab-core/warp"
 )
 
@@ -55,6 +61,8 @@ type Core struct {
 	mu         sync.Mutex
 	ss         *engine.Session
 	scanCancel context.CancelFunc
+	rules      *routing.Router // split routing; nil = everything via WARP
+	splitMode  string
 }
 
 // Options for NewCoreWithOptions (JSON).
@@ -66,6 +74,16 @@ type Options struct {
 	NoRaw     bool   `json:"no_raw"`
 	Interface string `json:"interface"`
 	Device    string `json:"device_name"`
+	// UpdateKeys are trusted Ed25519 public keys (base64) for signed
+	// catalog bundles; UpdateURLs the mirrors.
+	UpdateKeys []string `json:"update_keys"`
+	UpdateURLs []string `json:"update_urls"`
+	// ClampMSS for MASQUE HTTP/3: 0 = 1160, -1 = off.
+	ClampMSS int `json:"clamp_mss"`
+	// Split: "" / "none", "ir" (Iranian sites direct), or "custom" with
+	// Rules holding the rule text.
+	Split string `json:"split"`
+	Rules string `json:"rules"`
 }
 
 // NewCore creates a core. protector may be nil on desktop.
@@ -91,6 +109,7 @@ func NewCoreWithOptions(optionsJSON string, protector Protector, cb Callback) (*
 	e, err := engine.New(engine.Config{
 		DataDir: o.DataDir, NetworkID: o.NetworkID, Custom: o.Custom, ZapretDir: o.ZapretDir, NoRaw: o.NoRaw,
 		Dialer: d, DeviceName: o.Device,
+		UpdateKeys: o.UpdateKeys, UpdateURLs: o.UpdateURLs, ClampMSS: o.ClampMSS,
 		Logf: c.logf,
 		OnEvent: func(ev engine.Event) {
 			if cb != nil {
@@ -103,6 +122,9 @@ func NewCoreWithOptions(optionsJSON string, protector Protector, cb Callback) (*
 		return nil, err
 	}
 	c.e = e
+	if err := c.SetSplit(o.Split, o.Rules); err != nil {
+		return nil, err
+	}
 	return c, nil
 }
 
@@ -258,7 +280,10 @@ func (c *Core) StartSOCKS(addr, strategy, transports string) (string, error) {
 	if addr == "" {
 		addr = "127.0.0.1:1080"
 	}
-	err := c.start(engine.ConnectOptions{SOCKSAddr: addr, Strategy: strategy, Transports: splitCSV(transports), AutoFailover: true, Verify: true})
+	c.mu.Lock()
+	rules := c.rules
+	c.mu.Unlock()
+	err := c.start(engine.ConnectOptions{SOCKSAddr: addr, Strategy: strategy, Transports: splitCSV(transports), AutoFailover: true, Verify: true, Rules: rules})
 	if err != nil {
 		return "", err
 	}
@@ -345,4 +370,150 @@ func splitCSV(s string) []string {
 		}
 	}
 	return out
+}
+
+// SetSplit configures split routing. mode: "none" (or ""), "ir" (built-in
+// Iran rules, or the ones from the installed catalog bundle), "custom"
+// (rulesText). Applies to the next StartSOCKS and to TUNRoutes.
+func (c *Core) SetSplit(mode, rulesText string) error {
+	var r *routing.Router
+	var err error
+	switch mode {
+	case "", "none":
+	case "ir":
+		r, err = routing.Parse(c.e.Rules())
+	case "custom":
+		r, err = routing.Parse(rulesText)
+	default:
+		err = fmt.Errorf("unknown split mode %q", mode)
+	}
+	if err != nil {
+		return err
+	}
+	c.mu.Lock()
+	c.rules, c.splitMode = r, mode
+	c.mu.Unlock()
+	return nil
+}
+
+// Rules returns the active rule text ("" when split routing is off), e.g.
+// to prefill a rules editor.
+func (c *Core) Rules() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.rules == nil {
+		return ""
+	}
+	return c.rules.Text()
+}
+
+// DefaultRules returns the Iran rules the "ir" mode uses.
+func (c *Core) DefaultRules() string { return c.e.Rules() }
+
+// Decide tells how a host name or IP would be routed: proxy, direct, block.
+func (c *Core) Decide(host string) string {
+	c.mu.Lock()
+	r := c.rules
+	c.mu.Unlock()
+	if r == nil {
+		return routing.Proxy.String()
+	}
+	return r.Decide(host).String()
+}
+
+// TUNRoutes returns the routes for VpnService.Builder.addRoute as JSON
+// {"v4":["0.0.0.0/1",...],"v6":[...],"split":true}. Without split routing it
+// is the full default route. maxRoutes ~600 keeps establish() fast;
+// excludeCSV adds prefixes to keep outside (normally not needed: core
+// sockets are protected).
+func (c *Core) TUNRoutes(maxRoutes int, excludeCSV string, noIPv6 bool) (string, error) {
+	c.mu.Lock()
+	r := c.rules
+	c.mu.Unlock()
+	type out struct {
+		V4    []string `json:"v4"`
+		V6    []string `json:"v6"`
+		Split bool     `json:"split"`
+	}
+	o := routing.RouteOptions{MaxRoutes: maxRoutes, NoIPv6: noIPv6}
+	for _, x := range splitCSV(excludeCSV) {
+		p, err := netip.ParsePrefix(x)
+		if err != nil {
+			return "", err
+		}
+		o.Exclude = append(o.Exclude, p)
+	}
+	if r == nil && len(o.Exclude) == 0 {
+		res := out{V4: []string{"0.0.0.0/0"}, V6: []string{"::/0"}}
+		if noIPv6 {
+			res.V6 = []string{}
+		}
+		return toJSON(res), nil
+	}
+	if r == nil {
+		r, _ = routing.Parse("default proxy")
+	}
+	v4, v6 := routing.TUNRoutes(r, o)
+	res := out{V4: []string{}, V6: []string{}, Split: true}
+	for _, p := range v4 {
+		res.V4 = append(res.V4, p.String())
+	}
+	for _, p := range v6 {
+		res.V6 = append(res.V6, p.String())
+	}
+	return toJSON(res), nil
+}
+
+// CatalogVersion is the installed bundle version (0 = built-in catalog).
+func (c *Core) CatalogVersion() int64 { return c.e.CatalogVersion() }
+
+func (c *Core) catalogApplied(b *update.Bundle) string {
+	c.mu.Lock()
+	mode := c.splitMode
+	c.mu.Unlock()
+	if mode == "ir" { // rules may come from the new bundle
+		_ = c.SetSplit("ir", "")
+	}
+	list, _ := c.e.Strategies()
+	return toJSON(map[string]any{"updated": true, "version": b.Version, "notes": b.Notes, "strategies": len(list)})
+}
+
+// ImportCatalog installs a signed bundle (file shared offline, QR, ...).
+// Returns {"updated":true,"version":N,"notes":"...","strategies":N}.
+func (c *Core) ImportCatalog(bundle string) (string, error) {
+	b, err := c.e.ImportCatalog([]byte(bundle))
+	if err != nil {
+		return "", err
+	}
+	return c.catalogApplied(b), nil
+}
+
+// UpdateCatalog fetches the newest bundle from the configured mirrors,
+// through the tunnel when a SOCKS session is up. Returns
+// {"updated":false,"version":N} when already current.
+func (c *Core) UpdateCatalog() (string, error) {
+	c.mu.Lock()
+	ss := c.ss
+	c.mu.Unlock()
+	var via routing.ContextDialer
+	if ss != nil {
+		via = ss.Dialer()
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	b, err := c.e.UpdateCatalog(ctx, via)
+	if errors.Is(err, update.ErrOld) {
+		return toJSON(map[string]any{"updated": false, "version": c.e.CatalogVersion()}), nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return c.catalogApplied(b), nil
+}
+
+// Diagnose probes the network (DNS poisoning, TLS resets, QUIC/WireGuard
+// reachability) and returns a shareable JSON report without secrets.
+// Takes up to ~15 s; call it off the UI thread.
+func (c *Core) Diagnose() string {
+	return toJSON(c.e.Diagnose(context.Background()))
 }

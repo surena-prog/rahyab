@@ -8,9 +8,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -18,7 +20,9 @@ import (
 	"github.com/rahyab/rahyab-core/desync"
 	"github.com/rahyab/rahyab-core/netx"
 	"github.com/rahyab/rahyab-core/probe"
+	"github.com/rahyab/rahyab-core/routing"
 	"github.com/rahyab/rahyab-core/strategy"
+	"github.com/rahyab/rahyab-core/update"
 	"github.com/rahyab/rahyab-core/warp"
 )
 
@@ -35,9 +39,15 @@ type Config struct {
 	// Endpoints overrides the endpoint candidates per transport.
 	Endpoints map[warp.Transport][]netip.AddrPort
 	// API overrides the WARP API options (Dialer and TCP are filled in).
-	API     warp.APIOptions
-	Logf    func(format string, args ...any)
-	OnEvent func(Event)
+	API warp.APIOptions
+	// UpdateKeys are the base64 Ed25519 public keys trusted for catalog
+	// bundles; UpdateURLs the mirrors to fetch them from.
+	UpdateKeys []string
+	// ClampMSS for MASQUE HTTP/3: 0 = 1160 (default), -1 = off.
+	ClampMSS   int
+	UpdateURLs []string
+	Logf       func(format string, args ...any)
+	OnEvent    func(Event)
 }
 
 // Event is emitted for UI / logs.
@@ -57,9 +67,11 @@ type Engine struct {
 	store    *probe.Store
 	acctPath string
 
-	mu   sync.Mutex
-	acct *warp.Account
-	rot  map[warp.Transport]*warp.Rotator
+	mu     sync.Mutex
+	acct   *warp.Account
+	rot    map[warp.Transport]*warp.Rotator
+	bundle *update.Bundle
+	ver    *update.Verifier
 }
 
 // New creates an engine and loads its state.
@@ -88,22 +100,128 @@ func New(cfg Config) (*Engine, error) {
 	} else {
 		e.caps = caps.Detect(caps.Options{ZapretDir: cfg.ZapretDir, NoRaw: cfg.NoRaw})
 	}
-	e.all = strategy.Load(cfg.Custom, func(line int, err error) { cfg.Logf("custom strategies line %d: %v", line, err) })
 	var err error
+	if len(cfg.UpdateKeys) > 0 {
+		if e.ver, err = update.NewVerifier(cfg.UpdateKeys...); err != nil {
+			return nil, err
+		}
+		e.bundle = update.Store{Path: e.bundlePath()}.Load(e.ver)
+	}
+	e.reloadCatalog()
 	if e.store, err = probe.OpenStore(filepath.Join(cfg.DataDir, "results.json")); err != nil {
 		return nil, err
 	}
 	if e.acct, err = warp.LoadAccount(e.acctPath); err != nil {
 		return nil, err
 	}
+	e.resetRotators()
+	return e, nil
+}
+
+func (e *Engine) bundlePath() string { return filepath.Join(e.cfg.DataDir, "bundle.json") }
+
+// reloadCatalog rebuilds the strategy list (built-in or bundle + custom).
+func (e *Engine) reloadCatalog() {
+	cat := ""
+	if e.bundle != nil {
+		cat = e.bundle.Strategies
+	}
+	all := strategy.LoadCatalog(cat, e.cfg.Custom, func(line int, err error) { e.cfg.Logf("custom strategies line %d: %v", line, err) })
+	e.mu.Lock()
+	e.all = all
+	e.mu.Unlock()
+}
+
+// resetRotators: config endpoints > bundle endpoints > defaults.
+func (e *Engine) resetRotators() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
 	for _, t := range []warp.Transport{warp.MasqueH3, warp.MasqueH2, warp.WireGuard} {
-		eps := cfg.Endpoints[t]
+		eps := e.cfg.Endpoints[t]
+		if len(eps) == 0 && e.bundle != nil {
+			for _, f := range strings.Split(e.bundle.Endpoints[string(t)], ",") {
+				if ap, err := netip.ParseAddrPort(strings.TrimSpace(f)); err == nil {
+					eps = append(eps, ap)
+				}
+			}
+		}
 		if len(eps) == 0 {
 			eps = warp.DefaultEndpoints(t)
 		}
 		e.rot[t] = warp.NewRotator(eps)
 	}
-	return e, nil
+}
+
+func (e *Engine) strategies() []*strategy.Strategy {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.all
+}
+
+// CatalogVersion returns the installed bundle version (0 = built-in).
+func (e *Engine) CatalogVersion() int64 {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.bundle == nil {
+		return 0
+	}
+	return e.bundle.Version
+}
+
+// Rules returns the routing rules: from the bundle if it has some, else
+// the built-in Iran rules.
+func (e *Engine) Rules() string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.bundle != nil && e.bundle.Rules != "" {
+		return e.bundle.Rules
+	}
+	return routing.DefaultRulesIR
+}
+
+// ImportCatalog installs a signed bundle (e.g. received as a file).
+func (e *Engine) ImportCatalog(data []byte) (*update.Bundle, error) {
+	if e.ver == nil {
+		return nil, errors.New("engine: no update keys configured")
+	}
+	b, err := e.ver.Verify(data, e.CatalogVersion())
+	if err != nil {
+		return nil, err
+	}
+	return b, e.install(b, data)
+}
+
+func (e *Engine) install(b *update.Bundle, data []byte) error {
+	if err := (update.Store{Path: e.bundlePath()}).Save(data); err != nil {
+		return err
+	}
+	e.mu.Lock()
+	e.bundle = b
+	e.mu.Unlock()
+	e.reloadCatalog()
+	e.resetRotators()
+	e.emit(Event{Type: "catalog", Message: fmt.Sprintf("version %d", b.Version)})
+	return nil
+}
+
+// UpdateCatalog fetches the newest bundle from the mirrors. via is the
+// dialer to use (the session's tunnel when connected — mirrors are often
+// blocked); nil means direct protected sockets. Returns update.ErrOld when
+// already up to date.
+func (e *Engine) UpdateCatalog(ctx context.Context, via routing.ContextDialer) (*update.Bundle, error) {
+	if e.ver == nil || len(e.cfg.UpdateURLs) == 0 {
+		return nil, errors.New("engine: updates not configured")
+	}
+	if via == nil {
+		via = e.cfg.Dialer
+	}
+	tr := &http.Transport{DialContext: via.DialContext, ForceAttemptHTTP2: true, TLSHandshakeTimeout: 15 * time.Second}
+	defer tr.CloseIdleConnections()
+	b, data, err := e.ver.Fetch(ctx, &http.Client{Transport: tr, Timeout: 30 * time.Second}, e.cfg.UpdateURLs, e.CatalogVersion())
+	if err != nil {
+		return nil, err
+	}
+	return b, e.install(b, data)
 }
 
 func (e *Engine) emit(ev Event) {
@@ -116,7 +234,7 @@ func (e *Engine) Caps() strategy.Capabilities { return e.caps }
 
 // Strategies returns runnable strategies and the reasons others are skipped.
 func (e *Engine) Strategies() ([]*strategy.Strategy, map[string]string) {
-	return strategy.Select(e.all, strategy.Filter{Caps: e.caps})
+	return strategy.Select(e.strategies(), strategy.Filter{Caps: e.caps})
 }
 
 // Store exposes the results store.
@@ -140,7 +258,7 @@ func (e *Engine) network() string {
 }
 
 func (e *Engine) byID(id string) *strategy.Strategy {
-	for _, s := range e.all {
+	for _, s := range e.strategies() {
 		if s.ID == id {
 			return s
 		}

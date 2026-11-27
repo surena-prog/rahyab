@@ -35,6 +35,10 @@ type MasqueConfig struct {
 	// MaxBackoff caps the delay between reconnection attempts (default 30s).
 	MaxBackoff time.Duration
 	OnState    StateFunc
+	// ClampMSS for HTTP/3 sessions: 0 = DefaultH3MSS, -1 = off. Avoids the
+	// "packet too big" round trips while QUIC path MTU discovery is still
+	// probing (slow first requests).
+	ClampMSS int
 }
 
 // Masque pumps packets between Device and the current MASQUE session.
@@ -118,6 +122,9 @@ func (t *Masque) deviceLoop() {
 				continue // reconnecting: drop, TCP inside will retransmit
 			}
 			pkt := bufs[i][bufOffset : bufOffset+sizes[i]]
+			if mss := t.mss(s); mss > 0 {
+				ClampMSS(pkt, mss)
+			}
 			icmp, err := s.IP.WritePacket(pkt)
 			if err != nil {
 				t.fail(s)
@@ -148,8 +155,23 @@ func (t *Masque) sessionLoop(s *warp.MasqueSession) {
 			return
 		}
 		t.rx.Add(uint64(n))
+		if mss := t.mss(s); mss > 0 {
+			ClampMSS(buf[bufOffset:bufOffset+n], mss)
+		}
 		t.writeDevice(buf[bufOffset : bufOffset+n])
 	}
+}
+
+// mss returns the MSS clamp for a session: HTTP/3 carries packets in QUIC
+// datagrams of limited size, HTTP/2 capsules have no such limit.
+func (t *Masque) mss(s *warp.MasqueSession) uint16 {
+	if s.HTTP2 || t.cfg.ClampMSS < 0 {
+		return 0
+	}
+	if t.cfg.ClampMSS == 0 {
+		return DefaultH3MSS
+	}
+	return uint16(t.cfg.ClampMSS)
 }
 
 // icmpLoop delivers ICMP errors (e.g. "packet too big" while QUIC path MTU
