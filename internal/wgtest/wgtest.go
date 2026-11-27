@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 The Rahyab Authors
+
 // Package wgtest runs a stock wireguard-go peer with an HTTP "trace" server
 // inside its network stack, for end-to-end tests without Internet access.
 package wgtest

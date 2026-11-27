@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 The Rahyab Authors
+
 // Command rahyab is the command line front-end of the Rahyab core: register
 // a WARP device, scan anti-censorship strategies, and connect as a SOCKS5
 // proxy or on a TUN device.
@@ -29,6 +32,14 @@ import (
 	"github.com/rahyab/rahyab-core/update"
 	"github.com/rahyab/rahyab-core/warp"
 )
+
+// legalNotice is printed by "rahyab version" (GPL-3.0 "Appropriate Legal Notices").
+const legalNotice = `Copyright (C) 2026 The Rahyab Authors
+License GPL-3.0-or-later <https://www.gnu.org/licenses/gpl-3.0.html>
+This is free software: you are free to change and redistribute it.
+There is NO WARRANTY, to the extent permitted by law.
+Third-party licenses: THIRD_PARTY_LICENSES.txt in the source distribution.
+`
 
 var version = "0.1.0-dev"
 
@@ -104,7 +115,7 @@ func main() {
 	}
 	switch cmd {
 	case "version":
-		fmt.Println(version)
+		fmt.Printf("rahyab %s\n%s", version, legalNotice)
 		return
 	case "keygen", "sign", "routes":
 		// Offline commands: no engine, no state directory.

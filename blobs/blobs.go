@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 The Rahyab Authors
+
 // Package blobs provides fake / decoy payloads for desync strategies.
 //
 // A blob is described by a short spec string:

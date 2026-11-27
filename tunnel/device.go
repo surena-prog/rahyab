@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 The Rahyab Authors
+
 // Package tunnel moves IP packets between a local packet device (an OS TUN
 // interface or an in-process gVisor netstack) and a WARP session (MASQUE
 // CONNECT-IP or WireGuard), with automatic reconnection.

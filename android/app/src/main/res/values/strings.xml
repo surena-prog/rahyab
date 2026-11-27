@@ -171,8 +171,6 @@
     <string name="about_title">دربارهٔ رهیاب</string>
     <string name="about_body">رهیاب یک کلاینت متن‌باز برای Cloudflare WARP با روش‌های عبور از DPI است. هسته به زبان Go و رابط با Kotlin و Jetpack Compose نوشته شده است.</string>
     <string name="about_version">نسخهٔ برنامه: %1$s · هسته: %2$s</string>
-    <string name="about_licenses">مجوزها</string>
-    <string name="about_licenses_body">بخش‌هایی از usque و zapret2 (MIT)، quic-go و wireguard-go، فونت وزیرمتن (SIL OFL 1.1). رهیاب وابسته به Cloudflare نیست.</string>
 
     <!-- Notification / tile -->
     <string name="notif_channel">وضعیت VPN</string>
@@ -184,4 +182,11 @@
     <string name="ok">باشه</string>
     <string name="confirm_reset">حساب WARP و همهٔ نتایج اسکن حذف شود؟</string>
     <string name="delete">حذف</string>
+    <string name="about_copyright">© ۲۰۲۶ نویسندگان رهیاب</string>
+    <string name="about_gpl_notice">رهیاب نرم‌افزار آزاد است و تحت مجوز GNU GPL نسخهٔ ۳ یا بالاتر منتشر می‌شود. می‌توانید آن را تغییر دهید و بازتوزیع کنید. این برنامه بدون هیچ ضمانتی ارائه می‌شود، در حدی که قانون اجازه می‌دهد.</string>
+    <string name="about_source">کد منبع</string>
+    <string name="about_license">مجوز</string>
+    <string name="about_third_party">مجوزهای نرم‌افزارهای دیگر</string>
+    <string name="about_third_party_desc">usque، zapret2، quic-go، wireguard-go، gVisor، وزیرمتن، AndroidX و…</string>
+    <string name="about_not_affiliated">رهیاب وابسته به Cloudflare نیست. Cloudflare و WARP نشان‌های تجاری Cloudflare, Inc. هستند.</string>
 </resources>

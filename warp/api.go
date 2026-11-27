@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 The Rahyab Authors
+
 // Package warp talks to the Cloudflare WARP consumer API (device
 // registration, key enrollment, WARP+ license) and dials WARP tunnels over
 // MASQUE (CONNECT-IP over HTTP/3 or HTTP/2) and WireGuard.

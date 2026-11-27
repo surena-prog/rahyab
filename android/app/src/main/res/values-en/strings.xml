@@ -160,8 +160,6 @@
     <string name="about_title">About Rahyab</string>
     <string name="about_body">Rahyab is an open Cloudflare WARP client with DPI circumvention methods. The core is written in Go and the app in Kotlin with Jetpack Compose.</string>
     <string name="about_version">App %1$s · core %2$s</string>
-    <string name="about_licenses">Licenses</string>
-    <string name="about_licenses_body">Parts of usque and zapret2 (MIT), quic-go and wireguard-go, Vazirmatn font (SIL OFL 1.1). Rahyab is not affiliated with Cloudflare.</string>
 
     <string name="notif_channel">VPN status</string>
     <string name="notif_connected">Connected · %1$s</string>
@@ -172,4 +170,11 @@
     <string name="ok">OK</string>
     <string name="confirm_reset">Delete the WARP account and all scan results?</string>
     <string name="delete">Delete</string>
+    <string name="about_copyright">© 2026 The Rahyab Authors</string>
+    <string name="about_gpl_notice">Rahyab is free software, licensed under the GNU GPL version 3 or later. You are free to change and redistribute it. There is NO WARRANTY, to the extent permitted by law.</string>
+    <string name="about_source">Source code</string>
+    <string name="about_license">License</string>
+    <string name="about_third_party">Third-party licenses</string>
+    <string name="about_third_party_desc">usque, zapret2, quic-go, wireguard-go, gVisor, Vazirmatn, AndroidX…</string>
+    <string name="about_not_affiliated">Rahyab is not affiliated with Cloudflare. Cloudflare and WARP are trademarks of Cloudflare, Inc.</string>
 </resources>

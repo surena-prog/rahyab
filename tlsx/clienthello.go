@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 The Rahyab Authors
+
 // Package tlsx parses and builds TLS ClientHello messages and resolves
 // zapret2-style position markers (host, midsld, sniext+1, -10, ...).
 //

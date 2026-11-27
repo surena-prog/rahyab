@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 The Rahyab Authors
+
 // Package caps detects what the current device/process can do, so that only
 // runnable strategies are tested.
 package caps

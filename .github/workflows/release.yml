@@ -65,15 +65,16 @@ jobs:
           VER: ${{ needs.version.outputs.name }}
         run: |
           make cli-all linux-so VERSION="$VER"
+          LEGAL=(LICENSE NOTICE THIRD_PARTY_LICENSES.txt)
           cd dist
           for f in rahyab-*; do
             case "$f" in
-              *windows*) zip -q "${f%.exe}-$VER.zip" "$f" ;;
-              *) tar -czf "$f-$VER.tar.gz" "$f" ;;
+              *windows*) zip -qj "${f%.exe}-$VER.zip" "$f" "${LEGAL[@]/#/../}" ;;
+              *) tar -czf "$f-$VER.tar.gz" "$f" -C .. "${LEGAL[@]}" ;;
             esac
             rm "$f"
           done
-          tar -czf "librahyab-linux-amd64-$VER.tar.gz" librahyab.so librahyab.h && rm librahyab.so librahyab.h
+          tar -czf "librahyab-linux-amd64-$VER.tar.gz" librahyab.so librahyab.h -C .. "${LEGAL[@]}" && rm librahyab.so librahyab.h
 
       # Not yet verified end-to-end: a failure here must not block the release.
       - name: Build rahyab.dll (mingw-w64, experimental)
@@ -83,7 +84,7 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq gcc-mingw-w64-x86-64 > /dev/null
           make windows-dll
-          cd dist && zip -q "rahyab-dll-windows-amd64-$VER.zip" rahyab.dll rahyab.h && rm rahyab.dll rahyab.h
+          cd dist && zip -qj "rahyab-dll-windows-amd64-$VER.zip" rahyab.dll rahyab.h ../LICENSE ../NOTICE ../THIRD_PARTY_LICENSES.txt && rm rahyab.dll rahyab.h
 
       - run: ls -lh dist
       - uses: actions/upload-artifact@v4
@@ -125,6 +126,7 @@ jobs:
             echo "rahyab.versionCode=${{ needs.version.outputs.code }}"
             echo "rahyab.updateKeys=$UPDATE_KEYS"
             echo "rahyab.updateUrls=$UPDATE_URLS"
+            echo "rahyab.sourceUrl=${{ github.server_url }}/${{ github.repository }}"
           } >> "$P"
           if [ -n "$KEYSTORE_B64" ]; then
             echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
@@ -187,7 +189,8 @@ jobs:
       - name: Build
         run: |
           make ios VERSION="${{ needs.version.outputs.name }}"
-          cd dist && zip -qry "Rahyab-${{ needs.version.outputs.name }}.xcframework.zip" Rahyab.xcframework
+          cp LICENSE NOTICE THIRD_PARTY_LICENSES.txt dist/
+          cd dist && zip -qry "Rahyab-${{ needs.version.outputs.name }}.xcframework.zip" Rahyab.xcframework LICENSE NOTICE THIRD_PARTY_LICENSES.txt
       - uses: actions/upload-artifact@v4
         with:
           name: apple
@@ -202,10 +205,17 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            LICENSE
+            THIRD_PARTY_LICENSES.txt
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
           merge-multiple: true
+      - run: cp LICENSE THIRD_PARTY_LICENSES.txt artifacts/
       - name: Checksums
         run: |
           cd artifacts && sha256sum -- * | tee SHA256SUMS.txt

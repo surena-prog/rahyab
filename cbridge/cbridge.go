@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 The Rahyab Authors
+
 //go:build cgo
 
 // Package main builds the core as a C shared library (Windows .dll, Linux

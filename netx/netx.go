@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 The Rahyab Authors
+
 // Package netx creates the outbound sockets of the core.
 //
 // On Android every socket that must bypass the VPN has to be passed to

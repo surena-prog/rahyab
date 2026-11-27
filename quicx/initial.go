@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 The Rahyab Authors
+
 // Package quicx builds and parses QUIC v1 Initial packets (RFC 9000/9001).
 //
 // It is used to generate decoy ("fake") Initial packets carrying a

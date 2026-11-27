@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 The Rahyab Authors
+
 // Package mobile is the gomobile-bindable API of the Rahyab core (Android
 // .aar, iOS/macOS .xcframework). It only uses types gomobile can export:
 // strings (JSON for structured data), ints, bools, errors and interfaces.

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 The Rahyab Authors
+
 // Package rawengine runs the zapret2 packet engine (nfqws2 on Linux/Android
 // with root, winws2 on Windows as administrator) for exactly one tunnel
 // endpoint. This unlocks the techniques that need forged packets: fakes with

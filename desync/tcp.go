@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 The Rahyab Authors
+
 // Package desync implements DPI desynchronization techniques that work from
 // ordinary sockets (no root, no raw packets): they only change how the first
 // payload of a connection (the TLS ClientHello) is cut into TCP segments and

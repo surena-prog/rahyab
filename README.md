@@ -82,4 +82,9 @@ rahyab.updateUrls=https://mirror1/bundle.json,https://mirror2/bundle.json
 
 ## مجوز
 
-کد clean-room است (بدون کد Zarp). وابستگی‌ها و blobهای zapret2 (MIT) در [`NOTICE`](NOTICE) فهرست شده‌اند. پروژه وابسته به Cloudflare نیست.
+رهیاب نرم‌افزار آزاد است و تحت **GNU GPL نسخهٔ ۳ یا بالاتر** (`GPL-3.0-or-later`) منتشر می‌شود. متن کامل در [`LICENSE`](LICENSE) است.
+
+- هر کس نسخهٔ تغییریافتهٔ رهیاب را منتشر کند یا هسته را در برنامهٔ خودش به کار ببرد (aar، dll، so، xcframework)، باید کد منبع کامل همان نسخه را هم تحت GPL در اختیار کاربران بگذارد.
+- کد clean-room است و از Zarp کدی کپی نشده. وابستگی‌ها (MIT، BSD، Apache-2.0) و فونت وزیرمتن (OFL) با GPLv3 سازگارند. فهرست کامل در [`NOTICE`](NOTICE) و متن مجوزها در [`THIRD_PARTY_LICENSES.txt`](THIRD_PARTY_LICENSES.txt) است.
+- اگر وابستگی Go اضافه یا به‌روز شد، `scripts/third-party-licenses.sh` را اجرا کنید. CI قدیمی بودن این فایل و نبودن سرآیند SPDX را می‌گیرد.
+- پروژه وابسته به Cloudflare نیست.

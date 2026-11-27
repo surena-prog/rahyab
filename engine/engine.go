@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 The Rahyab Authors
+
 // Package engine is the high level API of the core: account management,
 // strategy scanning (in-process, no OS VPN needed), connecting in SOCKS5 or
 // TUN mode with automatic fallback, health monitoring and per-network

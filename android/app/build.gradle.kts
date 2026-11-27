@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 The Rahyab Authors
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -20,6 +23,8 @@ android {
         // Trusted signing keys / mirrors for signed catalog updates.
         buildConfigField("String", "UPDATE_KEYS", "\"${prop("rahyab.updateKeys")}\"")
         buildConfigField("String", "UPDATE_URLS", "\"${prop("rahyab.updateUrls")}\"")
+        // Shown in About (GPL: where to get the corresponding source). CI sets the repo URL.
+        buildConfigField("String", "SOURCE_URL", "\"${prop("rahyab.sourceUrl")}\"")
     }
 
     androidResources {
@@ -94,6 +99,16 @@ android {
         disable += setOf("GradleDependency", "AndroidGradlePluginVersion", "NewerVersionAvailable")
     }
 }
+
+// GPL-3.0 and the MIT/Apache/OFL components require shipping license texts with the
+// binary: bundle them from the repository root instead of keeping copies in src/.
+val legalAssetsDir = layout.buildDirectory.dir("generated/legalAssets")
+val copyLegalAssets by tasks.registering(Sync::class) {
+    from(rootProject.file("../LICENSE"), rootProject.file("../NOTICE"), rootProject.file("../THIRD_PARTY_LICENSES.txt"))
+    into(legalAssetsDir.map { it.dir("licenses") })
+}
+android.sourceSets.getByName("main").assets.srcDir(legalAssetsDir)
+tasks.named("preBuild") { dependsOn(copyLegalAssets) }
 
 dependencies {
     // Rahyab core built with: make -C .. android && cp ../dist/rahyab.aar app/libs/

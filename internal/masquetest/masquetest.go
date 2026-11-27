@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 The Rahyab Authors
+
 // Package masquetest runs a local MASQUE (CONNECT-IP) server over HTTP/3 and
 // HTTP/2 that imitates the Cloudflare consumer endpoint closely enough for
 // end-to-end tests: mutual TLS with a pinned ECDSA server key, "cf-connect-ip"

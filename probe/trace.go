@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 The Rahyab Authors
+
 // Package probe verifies that a tunnel really carries traffic through WARP,
 // and keeps per-network statistics of strategies.
 package probe

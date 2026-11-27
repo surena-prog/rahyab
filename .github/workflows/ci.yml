@@ -27,6 +27,11 @@ jobs:
           go-version-file: go.mod
       - name: go.mod is tidy
         run: go mod tidy -diff
+      - name: License headers (SPDX) and THIRD_PARTY_LICENSES.txt are current
+        run: |
+          missing=$(git ls-files '*.go' '*.kt' '*.kts' | xargs grep -L 'SPDX-License-Identifier' || true)
+          if [ -n "$missing" ]; then echo "::error::missing SPDX header:"; echo "$missing"; exit 1; fi
+          scripts/third-party-licenses.sh --check
       - name: vet (gofmt + linux/windows/darwin/android)
         run: make vet
       - name: test
@@ -55,7 +60,7 @@ jobs:
 
       - name: assembleDebug + lint
         working-directory: android
-        run: ./gradlew assembleDebug lintDebug --no-daemon -Prahyab.versionName="0.0.0-${GITHUB_SHA::7}"
+        run: ./gradlew assembleDebug lintDebug --no-daemon -Prahyab.versionName="0.0.0-${GITHUB_SHA::7}" -Prahyab.sourceUrl="${{ github.server_url }}/${{ github.repository }}"
 
       - name: Upload debug APK (arm64)
         uses: actions/upload-artifact@v4

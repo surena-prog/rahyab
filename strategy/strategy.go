@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 The Rahyab Authors
+
 // Package strategy defines a connection strategy (transport + desync plan),
 // a compact text format for strategy lists, translation from/to zapret2
 // profile arguments, and the built-in candidate catalog.

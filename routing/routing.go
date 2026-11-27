@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 The Rahyab Authors
+
 // Package routing decides per connection whether traffic goes through the
 // tunnel, directly (e.g. Iranian sites, which are often slower or blocked
 // for foreign IPs) or is blocked, and computes TUN route tables that leave

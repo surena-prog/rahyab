@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 The Rahyab Authors
+
 // Package update distributes signed catalog bundles: strategy catalog,
 // routing rules and endpoint lists can change faster than app releases
 // (DPI rules in Iran change often). Bundles are signed with Ed25519 by the
