@@ -3,6 +3,8 @@
 
 VERSION ?= 0.1.0-dev
 LDFLAGS := -s -w -X main.version=$(VERSION)
+# Android 15+ devices with 16 KB pages (and Google Play) need 16 KB-aligned ELF segments.
+ANDROID_LDFLAGS := -extldflags=-Wl,-z,max-page-size=16384
 OUT     := dist
 
 .PHONY: all test race vet cli cli-all android ios windows-dll linux-so clean
@@ -31,11 +33,13 @@ cli-all:
 
 # Android: rahyab.aar (+ sources jar). minSdk 23 matches VpnService features used.
 android:
-	gomobile bind -target=android -androidapi 23 -trimpath -ldflags "$(LDFLAGS)" \
+	mkdir -p $(OUT)
+	gomobile bind -target=android/arm64,android/arm,android/amd64 -androidapi 24 -trimpath -ldflags "$(LDFLAGS) $(ANDROID_LDFLAGS)" \
 		-javapkg=app.rahyab -o $(OUT)/rahyab.aar ./mobile
 
 # iOS + macOS: Rahyab.xcframework (Network Extension: pass the utun fd to StartTUN).
 ios:
+	mkdir -p $(OUT)
 	gomobile bind -target=ios,iossimulator,macos -trimpath -ldflags "$(LDFLAGS)" \
 		-prefix=RH -o $(OUT)/Rahyab.xcframework ./mobile
 

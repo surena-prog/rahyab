@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="brand_turquoise">#006A6A</color>
+    <color name="brand_saffron">#F6BE48</color>
+    <color name="window_bg">#F7FAF9</color>
+    <color name="ic_launcher_background">#006A6A</color>
+</resources>

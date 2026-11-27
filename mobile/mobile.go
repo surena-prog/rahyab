@@ -61,7 +61,8 @@ type Core struct {
 	mu         sync.Mutex
 	ss         *engine.Session
 	scanCancel context.CancelFunc
-	rules      *routing.Router // split routing; nil = everything via WARP
+	connCancel context.CancelFunc // aborts a Connect in progress
+	rules      *routing.Router    // split routing; nil = everything via WARP
 	splitMode  string
 }
 
@@ -308,8 +309,20 @@ func (c *Core) start(o engine.ConnectOptions) error {
 		}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
-	defer cancel()
+	c.mu.Lock()
+	c.connCancel = cancel
+	c.mu.Unlock()
+	defer func() {
+		c.mu.Lock()
+		c.connCancel = nil
+		c.mu.Unlock()
+		cancel()
+	}()
 	ss, err := c.e.Connect(ctx, o)
+	if err == nil && ctx.Err() != nil { // Stop raced with a successful connect
+		ss.Close()
+		err = errors.New("cancelled")
+	}
 	if err != nil {
 		if o.Device != nil {
 			_ = o.Device.Close()
@@ -330,11 +343,14 @@ func (c *Core) start(o engine.ConnectOptions) error {
 	return nil
 }
 
-// Stop disconnects.
+// Stop disconnects, also aborting a StartTUN/StartSOCKS still connecting.
 func (c *Core) Stop() {
 	c.mu.Lock()
 	ss := c.ss
 	c.ss = nil
+	if c.connCancel != nil {
+		c.connCancel()
+	}
 	c.mu.Unlock()
 	if ss != nil {
 		ss.Close()
@@ -516,4 +532,33 @@ func (c *Core) UpdateCatalog() (string, error) {
 // Takes up to ~15 s; call it off the UI thread.
 func (c *Core) Diagnose() string {
 	return toJSON(c.e.Diagnose(context.Background()))
+}
+
+// ResetAccount forgets the WARP device(s): "masque", "wireguard" or "all".
+// The next Register creates new ones (stop the session first).
+func (c *Core) ResetAccount(transport string) error {
+	list := []warp.Transport{warp.MasqueH3, warp.WireGuard}
+	if transport != "all" && transport != "" {
+		t, err := warp.ParseTransport(transport)
+		if err != nil {
+			return err
+		}
+		list = []warp.Transport{t}
+	}
+	for _, t := range list {
+		if err := c.e.ResetAccount(t); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ClearResults forgets the scan history of the current network, or of all
+// networks when all is true.
+func (c *Core) ClearResults(all bool) {
+	if all {
+		c.e.Store().ForgetAll()
+	} else {
+		c.e.Store().Forget(c.e.NetworkID())
+	}
 }

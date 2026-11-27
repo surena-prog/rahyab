@@ -1,0 +1,175 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Rahyab</string>
+    <string name="app_tagline">Open internet, smart route</string>
+
+    <string name="nav_home">Home</string>
+    <string name="nav_strategies">Strategies</string>
+    <string name="nav_settings">Settings</string>
+    <string name="back">Back</string>
+
+    <string name="state_disconnected">Disconnected</string>
+    <string name="state_preparing">Preparing…</string>
+    <string name="state_registering">Registering device…</string>
+    <string name="state_connecting">Connecting…</string>
+    <string name="state_reconnecting">Reconnecting…</string>
+    <string name="state_connected">Connected</string>
+    <string name="state_error">Error</string>
+    <string name="tap_to_connect">Tap to connect</string>
+    <string name="tap_to_disconnect">Tap to disconnect</string>
+    <string name="connect">Connect</string>
+    <string name="disconnect">Disconnect</string>
+    <string name="cancel">Cancel</string>
+
+    <string name="home_endpoint">Server</string>
+    <string name="home_uptime">Uptime</string>
+    <string name="home_download">Download</string>
+    <string name="home_upload">Upload</string>
+    <string name="home_protocol">Protocol</string>
+    <string name="home_auto">Auto</string>
+    <string name="home_no_results">This network has not been scanned yet. Auto mode tries every method; run a quick scan once for faster connects.</string>
+    <string name="home_scan_hint">Quick scan</string>
+    <string name="home_best_known">Best on this network: %1$s</string>
+    <string name="home_split_on">Iranian sites direct</string>
+    <string name="home_per_app_on">Selected apps only</string>
+    <string name="home_per_app_except">All except selected apps</string>
+    <string name="vpn_permission_denied">VPN permission was not granted.</string>
+    <string name="error_other_vpn">Another VPN is active or the VPN permission was revoked.</string>
+
+    <string name="proto_auto">Auto (MASQUE)</string>
+    <string name="proto_auto_desc">HTTP/3 and HTTP/2 with automatic failover</string>
+    <string name="proto_h3">MASQUE · HTTP/3</string>
+    <string name="proto_h3_desc">Fastest, over UDP/QUIC</string>
+    <string name="proto_h2">MASQUE · HTTP/2</string>
+    <string name="proto_h2_desc">Over TCP/TLS, when UDP is blocked</string>
+    <string name="proto_wg">WireGuard</string>
+    <string name="proto_wg_desc">With decoy packets</string>
+
+    <string name="strategies_title">Strategies</string>
+    <string name="scan_quick">Quick scan</string>
+    <string name="scan_full">Full scan</string>
+    <string name="scan_stop">Stop scan</string>
+    <string name="scan_running">Testing %1$d of %2$d</string>
+    <string name="scan_done">Scan finished · working methods: %1$d</string>
+    <string name="scan_none_ok">Nothing worked. Run “Network diagnostics” in Settings.</string>
+    <string name="scan_disconnect_first">Disconnect first for an accurate scan.</string>
+    <string name="scan_quick_desc">Tests the most likely methods until 3 are confirmed</string>
+    <string name="strategy_auto">Automatic</string>
+    <string name="strategy_auto_desc">Best known method + automatic failover</string>
+    <string name="strategy_works">Works · %1$d ms</string>
+    <string name="strategy_confirmed">Confirmed</string>
+    <string name="strategy_failed">Failed</string>
+    <string name="strategy_untested">Not tested</string>
+    <string name="strategy_testing">Testing…</string>
+    <string name="strategy_unsupported">Not runnable on this device</string>
+    <string name="strategy_custom">Custom</string>
+    <string name="strategy_test">Test</string>
+    <string name="strategies_custom_title">Custom strategies</string>
+    <string name="strategies_custom_hint">One per line: name | description | h3/h2/wg | steps | tags</string>
+    <string name="filter_all">All</string>
+
+    <string name="settings_title">Settings</string>
+    <string name="settings_connection">Connection</string>
+    <string name="settings_protocol">Protocol</string>
+    <string name="settings_split">Split routing</string>
+    <string name="settings_apps">Apps</string>
+    <string name="settings_ipv6">IPv6 through the tunnel</string>
+    <string name="settings_ipv6_desc">Off: IPv6 is blocked to prevent leaks</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_theme">Theme</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="settings_language">Language</string>
+    <string name="lang_fa">فارسی</string>
+    <string name="lang_en">English</string>
+    <string name="settings_account">WARP account</string>
+    <string name="settings_license">WARP+ key</string>
+    <string name="settings_license_desc">Optional, 26 characters</string>
+    <string name="settings_license_apply">Apply</string>
+    <string name="settings_license_ok">WARP+ key applied</string>
+    <string name="settings_device">Device ID</string>
+    <string name="settings_not_registered">Not registered</string>
+    <string name="settings_tools">Tools</string>
+    <string name="settings_update">Update methods</string>
+    <string name="settings_update_desc">Catalog version: %1$s</string>
+    <string name="settings_update_builtin">built-in</string>
+    <string name="settings_update_check">Check for updates</string>
+    <string name="settings_update_import">Import file</string>
+    <string name="settings_update_latest">Catalog is up to date</string>
+    <string name="settings_update_ok">Installed version %1$d · methods: %2$d</string>
+    <string name="settings_update_not_configured">No update source in this build; import a signed file instead.</string>
+    <string name="settings_diag">Network diagnostics</string>
+    <string name="settings_diag_desc">Check DNS, TLS, QUIC and WireGuard and build a report</string>
+    <string name="settings_about">About Rahyab</string>
+    <string name="settings_reset">Delete account and results</string>
+
+    <string name="split_title">Split routing</string>
+    <string name="split_none">Everything via VPN</string>
+    <string name="split_none_desc">All traffic goes through Cloudflare WARP</string>
+    <string name="split_ir">Iran direct</string>
+    <string name="split_ir_desc">Banks, .ir sites and Iranian IPs bypass the VPN (faster, no domestic geo-blocking)</string>
+    <string name="split_custom">Custom rules</string>
+    <string name="split_custom_desc">Domain, suffix, keyword, CIDR or geoip</string>
+    <string name="split_rules">Rules</string>
+    <string name="split_rules_help">Each line: proxy|direct|block then domain:, suffix:, keyword:, cidr:, geoip:ir. Last line: default proxy</string>
+    <string name="split_save">Save</string>
+    <string name="split_saved">Saved; applied on the next connection</string>
+    <string name="split_test">Test an address</string>
+    <string name="split_test_hint">e.g. digikala.com or 8.8.8.8</string>
+    <string name="split_result_proxy">via VPN</string>
+    <string name="split_result_direct">direct</string>
+    <string name="split_result_block">blocked</string>
+    <string name="split_tun_note">In VPN mode IP and geoip rules are applied as routes; use “Apps” to control domain-heavy apps.</string>
+
+    <string name="apps_title">Apps</string>
+    <string name="apps_mode_all">All apps</string>
+    <string name="apps_mode_include">Only selected apps use the VPN</string>
+    <string name="apps_mode_exclude">Selected apps bypass the VPN</string>
+    <string name="apps_search">Search apps</string>
+    <string name="apps_selected">Selected: %1$d</string>
+    <string name="apps_show_system">Show system apps</string>
+
+    <string name="diag_title">Network diagnostics</string>
+    <string name="diag_run">Run checks</string>
+    <string name="diag_running">Checking… (about 15 seconds)</string>
+    <string name="diag_share">Share report</string>
+    <string name="diag_summary">Summary</string>
+    <string name="diag_checks">Checks</string>
+    <string name="diag_intro">The report contains no keys or account data and is safe to send to support.</string>
+    <string name="diag_ok">open</string>
+    <string name="diag_fail">blocked</string>
+    <string name="check_dns">DNS</string>
+    <string name="check_tls_api">TLS to API</string>
+    <string name="check_tls_masque_h2">TLS to MASQUE</string>
+    <string name="check_quic">QUIC</string>
+    <string name="check_wireguard">WireGuard</string>
+
+    <string name="onb_title">Welcome to Rahyab</string>
+    <string name="onb_body">Rahyab uses Cloudflare WARP and dozens of anti-censorship methods to find an open path on your network, and switches instantly when one gets blocked.</string>
+    <string name="onb_point1">No servers or configs needed</string>
+    <string name="onb_point2">Smart scan per carrier and Wi-Fi</string>
+    <string name="onb_point3">Iranian sites without VPN</string>
+    <string name="onb_tos">To continue you must accept the Cloudflare WARP terms of service. Rahyab is not affiliated with Cloudflare.</string>
+    <string name="onb_tos_link">Read Cloudflare terms</string>
+    <string name="onb_accept">Accept and continue</string>
+    <string name="onb_registering">Registering device…</string>
+    <string name="onb_register_failed">Registration failed: %1$s</string>
+    <string name="onb_retry">Try again</string>
+
+    <string name="about_title">About Rahyab</string>
+    <string name="about_body">Rahyab is an open Cloudflare WARP client with DPI circumvention methods. The core is written in Go and the app in Kotlin with Jetpack Compose.</string>
+    <string name="about_version">App %1$s · core %2$s</string>
+    <string name="about_licenses">Licenses</string>
+    <string name="about_licenses_body">Parts of usque and zapret2 (MIT), quic-go and wireguard-go, Vazirmatn font (SIL OFL 1.1). Rahyab is not affiliated with Cloudflare.</string>
+
+    <string name="notif_channel">VPN status</string>
+    <string name="notif_connected">Connected · %1$s</string>
+    <string name="notif_connecting">Connecting…</string>
+    <string name="notif_speed">↓ %1$s/s  ↑ %2$s/s</string>
+    <string name="tile_label">Rahyab</string>
+
+    <string name="ok">OK</string>
+    <string name="confirm_reset">Delete the WARP account and all scan results?</string>
+    <string name="delete">Delete</string>
+</resources>

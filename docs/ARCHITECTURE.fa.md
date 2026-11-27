@@ -364,12 +364,14 @@ make linux-so
 
 انجام‌شده در مرحلهٔ ۲: مسیریابی انتخابی، به‌روزرسانی امضاشده، رفع تأخیر H3 با clamp MSS، گزارش عیب‌یابی، تست‌های CLI.
 
-1. **اپ Android** (مرحلهٔ بعد): Kotlin + Jetpack Compose، Material 3، فارسی RTL با فونت وزیرمتن و انگلیسی به‌عنوان زبان دوم، تم روشن/تیره؛ VpnService با protect، fd TUN، `tunRoutes`، per-app، اسکن زنده، Quick Settings.
+انجام‌شده در مرحلهٔ ۳: اپ Android در `android/` (Compose، Material 3، فارسی RTL، وزیرمتن، تم روشن/تیره، انگلیسی). شامل VpnService با protect و fd TUN، `tunRoutes`، per-app، اسکن زنده، Quick Settings، VPN همیشه‌روشن، ورود بستهٔ امضاشده و عیب‌یابی. ساخت، lint بدون خطا و R8 بررسی شده‌اند، اما **اجرا روی دستگاه واقعی هنوز آزموده نشده است.**
+
+1. **اپ Android**: آزمون روی دستگاه و اپراتورهای ایران، رمزگذاری `account.json` با Android Keystore، ارتقا به AGP 9 و Compose BOM جدید.
 2. split بر اساس دامنه در حالت TUN (نیازمند DNS داخلی یا per-app) — فعلاً فقط قوانین IP در TUN.
 3. iOS: کد Network Extension و یافتن fd رابط utun در front-end.
 4. Windows: نصب wintun و پیکربندی مسیرها در front-end؛ موتور روت با WinDivert نیازمند باینری winws2.
 5. پشتیبانی از ECH و ClientHello با اثرانگشت مرورگر (uTLS-مانند) برای H2 — بررسی شود.
-6. ساخت واقعی aar/xcframework و dll ویندوز (نیازمند gomobile/NDK و mingw) و اجرای واقعی `rawengine` با nfqws2.
+6. ساخت xcframework و dll ویندوز (aar ساخته شد) (نیازمند gomobile/NDK و mingw) و اجرای واقعی `rawengine` با nfqws2.
 
 ---
 

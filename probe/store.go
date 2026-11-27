@@ -159,6 +159,14 @@ func (s *Store) Forget(network string) {
 	s.saveLocked()
 }
 
+// ForgetAll removes the history of every network.
+func (s *Store) ForgetAll() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.Data = map[string]map[string]*Record{}
+	s.saveLocked()
+}
+
 func (s *Store) saveLocked() {
 	if s.path == "" {
 		return

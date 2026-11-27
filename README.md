@@ -40,9 +40,39 @@ routing      split routing و GeoIP ایران update     بستهٔ امضاش�
 ```bash
 make test race vet       # تست‌ها (شامل سرورهای MASQUE و WireGuard محلی)
 make cli-all             # CLI برای linux/windows/darwin
-make android ios         # نیاز به gomobile
+make android ios         # نیاز به gomobile (برای اپ: بخش Android پایین)
 make windows-dll linux-so
 ```
+
+## اپ Android
+
+کد در [`android/`](android/) است: Kotlin + Jetpack Compose، Material 3، فارسی راست‌به‌چپ با فونت وزیرمتن، انگلیسی به‌عنوان زبان دوم، تم روشن/تیره/سیستم.
+
+صفحه‌ها: خانه (دکمهٔ اتصال «ختم»، آمار زنده، انتخاب پروتکل)، روش‌ها (اسکن زنده، تست تکی، روش‌های سفارشی)، تنظیمات، مسیریابی انتخابی، برنامه‌ها (per-app)، عیب‌یابی، معرفی اولیه و شرایط استفاده، دربارهٔ برنامه. کاشی Quick Settings و VPN همیشه‌روشن هم پشتیبانی می‌شوند.
+
+پیش‌نیاز: JDK 17، Android SDK 36 (build-tools 36)، NDK r27+، Go و gomobile.
+
+```bash
+make android                              # dist/rahyab.aar (هم‌ترازی ۱۶KB برای Android 15+)
+cp dist/rahyab.aar android/app/libs/
+cd android
+echo "sdk.dir=$ANDROID_HOME" > local.properties
+./gradlew assembleDebug lintDebug          # app/build/outputs/apk/debug/app-<abi>-debug.apk
+./gradlew assembleRelease                 # نیازمند تنظیمات امضا (پایین)
+```
+
+تنظیمات انتشار در `~/.gradle/gradle.properties` یا CI (نه در مخزن):
+
+```properties
+rahyab.keystore=/path/release.jks
+rahyab.keystorePassword=...
+rahyab.keyAlias=rahyab
+rahyab.keyPassword=...
+rahyab.updateKeys=<کلید عمومی Ed25519 به base64>   # خروجی: rahyab keygen
+rahyab.updateUrls=https://mirror1/bundle.json,https://mirror2/bundle.json
+```
+
+خروجی: APK جداگانه برای arm64-v8a، armeabi-v7a و x86_64 به‌همراه یک APK جامع. minSdk 24 و targetSdk 36. سرویس VPN روی Android 14+ نوع `systemExempted` را امتحان می‌کند و اگر رد شد به `specialUse` برمی‌گردد. برای انتشار در Play باید توضیح specialUse را در کنسول ثبت کنید. کلیدهای WARP از پشتیبان‌گیری ابری و انتقال دستگاه مستثنا هستند.
 
 ## مجوز
 

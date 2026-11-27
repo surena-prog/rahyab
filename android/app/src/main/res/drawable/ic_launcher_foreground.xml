@@ -1,0 +1,15 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Eight-pointed star (khatam): two overlapping squares -->
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M35,35 L73,35 L73,73 L35,73 Z M54,27.1 L80.9,54 L54,80.9 L27.1,54 Z" />
+    <!-- The route -->
+    <path android:strokeColor="#006A6A" android:strokeWidth="4.2"
+        android:strokeLineCap="round" android:fillColor="#00000000"
+        android:pathData="M43,64 C43,52 65,57 65,44" />
+    <path android:fillColor="#006A6A"
+        android:pathData="M43,64 m-4,0 a4,4 0,1 0,8 0 a4,4 0,1 0,-8 0" />
+    <path android:fillColor="#F6BE48"
+        android:pathData="M65,44 m-4.6,0 a4.6,4.6 0,1 0,9.2 0 a4.6,4.6 0,1 0,-9.2 0" />
+</vector>

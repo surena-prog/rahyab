@@ -1,0 +1,187 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">رهیاب</string>
+    <string name="app_tagline">اینترنت آزاد، مسیر هوشمند</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">خانه</string>
+    <string name="nav_strategies">استراتژی‌ها</string>
+    <string name="nav_settings">تنظیمات</string>
+    <string name="back">بازگشت</string>
+
+    <!-- Connection states -->
+    <string name="state_disconnected">قطع</string>
+    <string name="state_preparing">آماده‌سازی…</string>
+    <string name="state_registering">ثبت دستگاه…</string>
+    <string name="state_connecting">در حال اتصال…</string>
+    <string name="state_reconnecting">اتصال دوباره…</string>
+    <string name="state_connected">متصل</string>
+    <string name="state_error">خطا</string>
+    <string name="tap_to_connect">برای اتصال لمس کنید</string>
+    <string name="tap_to_disconnect">برای قطع لمس کنید</string>
+    <string name="connect">اتصال</string>
+    <string name="disconnect">قطع اتصال</string>
+    <string name="cancel">لغو</string>
+
+    <!-- Home -->
+    <string name="home_endpoint">سرور</string>
+    <string name="home_uptime">مدت اتصال</string>
+    <string name="home_download">دریافت</string>
+    <string name="home_upload">ارسال</string>
+    <string name="home_protocol">پروتکل</string>
+    <string name="home_auto">خودکار</string>
+    <string name="home_no_results">هنوز روی این شبکه اسکن نشده. اتصال خودکار همهٔ روش‌ها را امتحان می‌کند؛ برای اتصال سریع‌تر یک‌بار «اسکن سریع» بزنید.</string>
+    <string name="home_scan_hint">اسکن سریع</string>
+    <string name="home_best_known">بهترین روش این شبکه: %1$s</string>
+    <string name="home_split_on">سایت‌های ایرانی مستقیم</string>
+    <string name="home_per_app_on">فقط برنامه‌های انتخابی</string>
+    <string name="home_per_app_except">به‌جز برنامه‌های انتخابی</string>
+    <string name="vpn_permission_denied">اجازهٔ ساخت VPN داده نشد.</string>
+    <string name="error_other_vpn">VPN دیگری فعال است یا اجازهٔ VPN لغو شد.</string>
+
+    <!-- Protocols -->
+    <string name="proto_auto">خودکار (MASQUE)</string>
+    <string name="proto_auto_desc">HTTP/3 و HTTP/2 با جابه‌جایی خودکار</string>
+    <string name="proto_h3">MASQUE · HTTP/3</string>
+    <string name="proto_h3_desc">سریع‌ترین، روی UDP/QUIC</string>
+    <string name="proto_h2">MASQUE · HTTP/2</string>
+    <string name="proto_h2_desc">روی TCP/TLS؛ وقتی UDP بسته است</string>
+    <string name="proto_wg">WireGuard</string>
+    <string name="proto_wg_desc">با بسته‌های فریب (decoy)</string>
+
+    <!-- Strategies / scan -->
+    <string name="strategies_title">استراتژی‌ها</string>
+    <string name="scan_quick">اسکن سریع</string>
+    <string name="scan_full">اسکن کامل</string>
+    <string name="scan_stop">توقف اسکن</string>
+    <string name="scan_running">در حال آزمودن %1$d از %2$d</string>
+    <string name="scan_done">اسکن تمام شد: %1$d روش کار کرد</string>
+    <string name="scan_none_ok">هیچ روشی کار نکرد. «عیب‌یابی شبکه» را در تنظیمات اجرا کنید.</string>
+    <string name="scan_disconnect_first">برای اسکن دقیق ابتدا اتصال را قطع کنید.</string>
+    <string name="scan_quick_desc">چند روش محتمل را تا یافتن ۳ روش تأییدشده می‌آزماید</string>
+    <string name="strategy_auto">انتخاب خودکار</string>
+    <string name="strategy_auto_desc">بهترین روش شناخته‌شده + جابه‌جایی خودکار هنگام قطعی</string>
+    <string name="strategy_works">کار می‌کند · %1$d میلی‌ثانیه</string>
+    <string name="strategy_confirmed">تأییدشده</string>
+    <string name="strategy_failed">ناموفق</string>
+    <string name="strategy_untested">آزموده نشده</string>
+    <string name="strategy_testing">در حال آزمون…</string>
+    <string name="strategy_unsupported">روی این دستگاه اجرا نمی‌شود</string>
+    <string name="strategy_custom">سفارشی</string>
+    <string name="strategy_test">آزمون</string>
+    <string name="strategies_custom_title">استراتژی‌های سفارشی</string>
+    <string name="strategies_custom_hint">هر خط: نام | توضیح | h3/h2/wg | مراحل | برچسب‌ها</string>
+    <string name="filter_all">همه</string>
+
+    <!-- Settings -->
+    <string name="settings_title">تنظیمات</string>
+    <string name="settings_connection">اتصال</string>
+    <string name="settings_protocol">پروتکل</string>
+    <string name="settings_split">مسیریابی انتخابی</string>
+    <string name="settings_apps">برنامه‌ها</string>
+    <string name="settings_ipv6">IPv6 از طریق تونل</string>
+    <string name="settings_ipv6_desc">خاموش: ترافیک IPv6 مسدود می‌شود تا نشت نکند</string>
+    <string name="settings_appearance">ظاهر</string>
+    <string name="settings_theme">پوسته</string>
+    <string name="theme_system">مطابق سیستم</string>
+    <string name="theme_light">روشن</string>
+    <string name="theme_dark">تیره</string>
+    <string name="settings_language">زبان</string>
+    <string name="lang_fa">فارسی</string>
+    <string name="lang_en">English</string>
+    <string name="settings_account">حساب WARP</string>
+    <string name="settings_license">کلید WARP+</string>
+    <string name="settings_license_desc">اختیاری؛ ۲۶ نویسه</string>
+    <string name="settings_license_apply">اعمال</string>
+    <string name="settings_license_ok">کلید WARP+ اعمال شد</string>
+    <string name="settings_device">شناسهٔ دستگاه</string>
+    <string name="settings_not_registered">ثبت نشده</string>
+    <string name="settings_tools">ابزارها</string>
+    <string name="settings_update">به‌روزرسانی روش‌ها</string>
+    <string name="settings_update_desc">نسخهٔ کاتالوگ: %1$s</string>
+    <string name="settings_update_builtin">داخلی</string>
+    <string name="settings_update_check">بررسی به‌روزرسانی</string>
+    <string name="settings_update_import">وارد کردن فایل</string>
+    <string name="settings_update_latest">کاتالوگ به‌روز است</string>
+    <string name="settings_update_ok">نسخهٔ %1$d نصب شد (%2$d روش)</string>
+    <string name="settings_update_not_configured">منبع به‌روزرسانی در این نسخه تنظیم نشده؛ فایل امضاشده را وارد کنید.</string>
+    <string name="settings_diag">عیب‌یابی شبکه</string>
+    <string name="settings_diag_desc">بررسی DNS، TLS، QUIC و WireGuard و ساخت گزارش</string>
+    <string name="settings_about">دربارهٔ رهیاب</string>
+    <string name="settings_reset">حذف حساب و نتایج</string>
+
+    <!-- Split -->
+    <string name="split_title">مسیریابی انتخابی</string>
+    <string name="split_none">همه از VPN</string>
+    <string name="split_none_desc">کل ترافیک از Cloudflare WARP عبور می‌کند</string>
+    <string name="split_ir">ایران مستقیم</string>
+    <string name="split_ir_desc">بانک‌ها، سایت‌های .ir و IPهای ایران بدون VPN (سریع‌تر و بدون مشکل تحریم داخلی)</string>
+    <string name="split_custom">قوانین سفارشی</string>
+    <string name="split_custom_desc">دامنه، پسوند، کلیدواژه، CIDR یا geoip</string>
+    <string name="split_rules">قوانین</string>
+    <string name="split_rules_help">هر خط: proxy|direct|block و سپس domain:، suffix:، keyword:، cidr:، geoip:ir. خط آخر: default proxy</string>
+    <string name="split_save">ذخیره</string>
+    <string name="split_saved">ذخیره شد؛ در اتصال بعدی اعمال می‌شود</string>
+    <string name="split_test">آزمون یک آدرس</string>
+    <string name="split_test_hint">مثلاً digikala.com یا 8.8.8.8</string>
+    <string name="split_result_proxy">از VPN</string>
+    <string name="split_result_direct">مستقیم</string>
+    <string name="split_result_block">مسدود</string>
+    <string name="split_tun_note">در حالت VPN، قوانین IP و geoip با مسیرها اعمال می‌شوند؛ قوانین دامنه برای برنامه‌ها با «برنامه‌ها» قابل کنترل است.</string>
+
+    <!-- Apps -->
+    <string name="apps_title">برنامه‌ها</string>
+    <string name="apps_mode_all">همهٔ برنامه‌ها</string>
+    <string name="apps_mode_include">فقط برنامه‌های انتخابی از VPN</string>
+    <string name="apps_mode_exclude">برنامه‌های انتخابی بدون VPN</string>
+    <string name="apps_search">جستجوی برنامه</string>
+    <string name="apps_selected">%1$d انتخاب‌شده</string>
+    <string name="apps_show_system">نمایش برنامه‌های سیستمی</string>
+
+    <!-- Diagnostics -->
+    <string name="diag_title">عیب‌یابی شبکه</string>
+    <string name="diag_run">شروع بررسی</string>
+    <string name="diag_running">در حال بررسی… (حدود ۱۵ ثانیه)</string>
+    <string name="diag_share">اشتراک گزارش</string>
+    <string name="diag_summary">جمع‌بندی</string>
+    <string name="diag_checks">بررسی‌ها</string>
+    <string name="diag_intro">این گزارش هیچ کلید یا اطلاعات حسابی ندارد و برای ارسال به پشتیبانی مناسب است.</string>
+    <string name="diag_ok">باز</string>
+    <string name="diag_fail">مسدود</string>
+    <string name="check_dns">DNS</string>
+    <string name="check_tls_api">TLS به API</string>
+    <string name="check_tls_masque_h2">TLS به MASQUE</string>
+    <string name="check_quic">QUIC</string>
+    <string name="check_wireguard">WireGuard</string>
+
+    <!-- Onboarding -->
+    <string name="onb_title">به رهیاب خوش آمدید</string>
+    <string name="onb_body">رهیاب با Cloudflare WARP و ده‌ها روش ضدفیلتر، خودش راه باز را روی شبکهٔ شما پیدا می‌کند و اگر مسدود شد، بی‌درنگ مسیر دیگری را امتحان می‌کند.</string>
+    <string name="onb_point1">بدون نیاز به سرور یا کانفیگ</string>
+    <string name="onb_point2">اسکن هوشمند برای هر اپراتور و وای‌فای</string>
+    <string name="onb_point3">سایت‌های ایرانی بدون VPN</string>
+    <string name="onb_tos">برای ادامه باید شرایط استفاده از سرویس Cloudflare WARP را بپذیرید. رهیاب وابسته به Cloudflare نیست.</string>
+    <string name="onb_tos_link">خواندن شرایط Cloudflare</string>
+    <string name="onb_accept">می‌پذیرم و ادامه</string>
+    <string name="onb_registering">در حال ثبت دستگاه…</string>
+    <string name="onb_register_failed">ثبت دستگاه ناموفق بود: %1$s</string>
+    <string name="onb_retry">تلاش دوباره</string>
+
+    <!-- About -->
+    <string name="about_title">دربارهٔ رهیاب</string>
+    <string name="about_body">رهیاب یک کلاینت متن‌باز برای Cloudflare WARP با روش‌های عبور از DPI است. هسته به زبان Go و رابط با Kotlin و Jetpack Compose نوشته شده است.</string>
+    <string name="about_version">نسخهٔ برنامه: %1$s · هسته: %2$s</string>
+    <string name="about_licenses">مجوزها</string>
+    <string name="about_licenses_body">بخش‌هایی از usque و zapret2 (MIT)، quic-go و wireguard-go، فونت وزیرمتن (SIL OFL 1.1). رهیاب وابسته به Cloudflare نیست.</string>
+
+    <!-- Notification / tile -->
+    <string name="notif_channel">وضعیت VPN</string>
+    <string name="notif_connected">متصل · %1$s</string>
+    <string name="notif_connecting">در حال اتصال…</string>
+    <string name="notif_speed">↓ %1$s/s  ↑ %2$s/s</string>
+    <string name="tile_label">رهیاب</string>
+
+    <string name="ok">باشه</string>
+    <string name="confirm_reset">حساب WARP و همهٔ نتایج اسکن حذف شود؟</string>
+    <string name="delete">حذف</string>
+</resources>
