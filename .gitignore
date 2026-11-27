@@ -1,0 +1,7 @@
+dist/
+*.so
+*.dll
+*.h
+*.aar
+*.xcframework
+/rahyab

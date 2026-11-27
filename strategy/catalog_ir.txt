@@ -1,0 +1,50 @@
+# Rahyab built-in candidates (Iran-focused). Order = prior likelihood.
+# These are CANDIDATES to test on the user's network, never guarantees:
+# ISPs (MCI / Irancell / TCI / Shatel / ...) and DPI rules differ and change.
+#
+# id | name | transport | steps | tags
+
+# ---------- WireGuard (UDP) : decoys before every handshake initiation ----------
+# Field note (2026-11, verified against the real WARP edge): QUIC-shaped
+# decoys (quic@..., quic_google) on the WireGuard ports make the Cloudflare
+# edge drop the flow - never use them for wireguard. DNS / STUN / random
+# payloads are accepted.
+wg-junk-rnd5     | WG + 5 random junk (AmneziaWG-like)   | wireguard | fake:blob=rnd@40-120:repeats=5                       | ir,mobile,fixed
+wg-junk-dns      | WG + DNS decoy x4                     | wireguard | fake:blob=dns:repeats=4                              | ir,mobile
+wg-junk-stun     | WG + STUN decoy x4                    | wireguard | fake:blob=stun:repeats=4                             | ir,mobile
+wg-junk-dns-rnd  | WG + DNS x2 + random x3               | wireguard | fake:blob=dns:repeats=2 fake:blob=rnd@20-60:repeats=3 | ir
+wg-junk-big      | WG + 3 large random (500-1000 B)      | wireguard | fake:blob=rnd@500-1000:repeats=3                     | ir,fixed
+wg-junk-rnd10    | WG + 10 random junk, 3ms gap          | wireguard | fake:blob=rnd@60-200:repeats=10:gap=3ms              | ir,mobile
+wg-junk-ttl      | WG + random junk ttl=3                | wireguard | fake:blob=rnd@40-120:repeats=5:ttl=3                 | ir
+
+# ---------- MASQUE over HTTP/3 (QUIC) : decoy Initials from the same socket ----------
+h3-fake-ir6      | H3 + fake QUIC (aparat.com) x6        | masque-h3 | fake:blob=quic@www.aparat.com:repeats=6              | ir,mobile,fixed
+h3-fake-ir-dk    | H3 + fake QUIC (digikala.com) x6      | masque-h3 | fake:blob=quic@www.digikala.com:repeats=6            | ir
+h3-fake-google6  | H3 + fake QUIC (google) x6            | masque-h3 | fake:blob=quic_google:repeats=6                      | ir,fixed
+h3-fake-google12 | H3 + fake QUIC (google) x12           | masque-h3 | fake:blob=quic_google:repeats=12                     | ir
+h3-fake-ttl4     | H3 + fake QUIC (aparat) ttl=4 x6      | masque-h3 | fake:blob=quic@www.aparat.com:repeats=6:ttl=4        | ir
+h3-noise         | H3 + random noise x4                  | masque-h3 | fake:blob=rnd@64-256:repeats=4                       | ir
+
+# ---------- MASQUE over HTTP/2 (TLS over TCP 443) : ClientHello desync ----------
+h2-tlsrec-sni    | H2 TLS records split at SNI           | masque-h2 | tlsrec:pos=sniext+1                                  | ir,mobile,fixed
+h2-tlsrec-mid    | H2 TLS records at midsld + split 1    | masque-h2 | tlsrec:pos=midsld split:pos=1                        | ir,mobile,fixed
+h2-frag-xray     | H2 fragment 10-30 / 10-20ms (Xray-like)| masque-h2 | tlsrec:rnd=10-30 chunk:len=10-30 delay:ms=10-20    | ir,mobile,fixed
+h2-tlsrec-split  | H2 records + segments around SNI      | masque-h2 | tlsrec:pos=sniext+1,midsld split:pos=1,host+1 delay:ms=1-3 | ir
+h2-split-mid     | H2 split 1,midsld                     | masque-h2 | split:pos=1,midsld                                   | ir
+h2-split-host    | H2 split 1,host                       | masque-h2 | split:pos=1,host                                     | ir
+h2-split-sld     | H2 split 1,sld,endsld                 | masque-h2 | split:pos=1,sld,endsld                               | ir
+h2-disorder      | H2 disorder 1,midsld                  | masque-h2 | disorder:pos=1,midsld                                | ir
+h2-oob           | H2 OOB byte at midsld                 | masque-h2 | oob:pos=midsld                                       | ir
+h2-disoob        | H2 disorder 1 + OOB at midsld         | masque-h2 | disorder:pos=1 oob:pos=midsld                        | ir
+
+# ---------- root / admin only : zapret2 engine (nfqws2 / winws2) ----------
+h2-raw-fake-md5  | H2 fake TLS (md5sig) + split          | masque-h2 | --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_md5:repeats=2 --lua-desync=multisplit:pos=1,midsld | ir,root
+h2-raw-fake-sum  | H2 fake TLS (badsum) + split          | masque-h2 | --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:badsum:repeats=2 --lua-desync=multisplit:pos=1,midsld | ir,root
+h2-raw-seqovl    | H2 multisplit seqovl=1                | masque-h2 | --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld:seqovl=1 | ir,root
+h2-raw-mdisorder | H2 true multidisorder                 | masque-h2 | --payload=tls_client_hello --lua-desync=multidisorder:pos=1,midsld:seqovl=1 | ir,root
+h3-raw-fake-sum  | H3 fake QUIC badsum x6                | masque-h3 | --payload=quic_initial --lua-desync=fake:blob=fake_default_quic:badsum:repeats=6 | ir,root
+
+# ---------- controls: maybe WARP already works here ----------
+wg-plain         | WireGuard (no desync)                 | wireguard | -                                                    | control
+h3-plain         | MASQUE H3 (no desync)                 | masque-h3 | -                                                    | control
+h2-plain         | MASQUE H2 (no desync)                 | masque-h2 | -                                                    | control

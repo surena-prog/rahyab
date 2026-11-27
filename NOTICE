@@ -1,0 +1,39 @@
+Rahyab core
+===========
+
+This product is a clean-room implementation. No source code from
+Zarp-Android (GPL-3.0) was copied; only publicly documented ideas
+(protocol flow, endpoint lists, strategy names) informed the design.
+
+It includes or depends on the following third-party work:
+
+* zapret2 — https://github.com/bol-van/zapret2 — MIT License,
+  Copyright (c) bol-van.
+  - blobs/data/*.bin are the "fake" payload blobs distributed with zapret2.
+  - The marker syntax (method, host, endhost, sld, midsld, endsld, sniext,
+    extlen) and strategy semantics follow the zapret2 manual.
+  - The optional root engine runs the unmodified nfqws2 / winws2 binaries
+    as separate processes; they are not linked into this product.
+
+* usque — https://github.com/Diniboy1123/usque — MIT License,
+  Copyright (c) Diniboy1123. Protocol constants of the WARP consumer API
+  and MASQUE endpoint (API version, SNI, CONNECT-IP URI) were taken from it.
+
+* connect-ip-go (fork) — https://github.com/Diniboy1123/connect-ip-go —
+  MIT License. Copyright (c) the quic-go authors and contributors.
+
+* quic-go — https://github.com/quic-go/quic-go — MIT License.
+* wireguard-go — https://git.zx2c4.com/wireguard-go — MIT License,
+  Copyright (C) Jason A. Donenfeld and WireGuard LLC.
+* gVisor (netstack) — https://gvisor.dev — Apache License 2.0.
+* golang.org/x/{net,crypto,sys,text,time} — BSD 3-Clause.
+* github.com/yosida95/uritemplate — BSD 3-Clause.
+* github.com/dunglas/httpsfv — BSD 3-Clause.
+* github.com/google/btree — Apache License 2.0.
+
+Cloudflare and WARP are trademarks of Cloudflare, Inc. This project is not
+affiliated with Cloudflare. Users must accept the Cloudflare WARP terms of
+service before a device is registered.
+
+Full license texts must be shipped with binary distributions
+(e.g. in the app's "Open-source licenses" screen).

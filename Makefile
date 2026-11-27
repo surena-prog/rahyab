@@ -1,0 +1,51 @@
+# Rahyab core — build targets. Requires Go >= 1.27.
+# Android/iOS bindings need gomobile:  go install golang.org/x/mobile/cmd/gomobile@latest && gomobile init
+
+VERSION ?= 0.1.0-dev
+LDFLAGS := -s -w -X main.version=$(VERSION)
+OUT     := dist
+
+.PHONY: all test race vet cli cli-all android ios windows-dll linux-so clean
+
+all: vet test cli
+
+test:
+	go test -count=1 ./...
+
+race:
+	CGO_ENABLED=1 go test -race -count=1 ./...
+
+vet:
+	gofmt -l . | (! grep .) && go vet ./...
+	for t in windows/amd64 darwin/arm64 android/arm64; do \
+		GOOS=$${t%/*} GOARCH=$${t#*/} CGO_ENABLED=0 go vet $$(go list ./... | grep -v cbridge) || exit 1; done
+
+cli:
+	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(OUT)/rahyab ./cmd/rahyab
+
+cli-all:
+	for t in linux/amd64 linux/arm64 windows/amd64 windows/arm64 darwin/amd64 darwin/arm64; do \
+		ext=""; [ "$${t%/*}" = windows ] && ext=".exe"; \
+		GOOS=$${t%/*} GOARCH=$${t#*/} CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" \
+			-o $(OUT)/rahyab-$${t%/*}-$${t#*/}$$ext ./cmd/rahyab || exit 1; done
+
+# Android: rahyab.aar (+ sources jar). minSdk 23 matches VpnService features used.
+android:
+	gomobile bind -target=android -androidapi 23 -trimpath -ldflags "$(LDFLAGS)" \
+		-javapkg=app.rahyab -o $(OUT)/rahyab.aar ./mobile
+
+# iOS + macOS: Rahyab.xcframework (Network Extension: pass the utun fd to StartTUN).
+ios:
+	gomobile bind -target=ios,iossimulator,macos -trimpath -ldflags "$(LDFLAGS)" \
+		-prefix=RH -o $(OUT)/Rahyab.xcframework ./mobile
+
+# Windows desktop: rahyab.dll + rahyab.h (needs a mingw-w64 C compiler).
+windows-dll:
+	GOOS=windows GOARCH=amd64 CGO_ENABLED=1 CC=x86_64-w64-mingw32-gcc \
+		go build -buildmode=c-shared -trimpath -ldflags "-s -w" -o $(OUT)/rahyab.dll ./cbridge
+
+linux-so:
+	CGO_ENABLED=1 go build -buildmode=c-shared -trimpath -ldflags "-s -w" -o $(OUT)/librahyab.so ./cbridge
+
+clean:
+	rm -rf $(OUT)
