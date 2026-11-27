@@ -1,0 +1,246 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 The Rahyab Authors
+ *
+ * Windows 11 (Fluent 2) look: Mica shows through the window background, the
+ * content sits on a translucent layer, cards are slightly lighter still. The
+ * palette is Rahyab's turquoise + saffron, shared with the Android app.
+ */
+
+@font-face { font-family: "Vazirmatn"; font-weight: 400; font-display: block; src: url("./assets/fonts/vazirmatn_regular.ttf") format("truetype"); }
+@font-face { font-family: "Vazirmatn"; font-weight: 500; font-display: block; src: url("./assets/fonts/vazirmatn_medium.ttf") format("truetype"); }
+@font-face { font-family: "Vazirmatn"; font-weight: 600; font-display: block; src: url("./assets/fonts/vazirmatn_semibold.ttf") format("truetype"); }
+@font-face { font-family: "Vazirmatn"; font-weight: 700; font-display: block; src: url("./assets/fonts/vazirmatn_bold.ttf") format("truetype"); }
+
+:root {
+  --font: "Vazirmatn", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --mono: "Cascadia Mono", "Consolas", ui-monospace, monospace;
+  --radius: 8px;
+  --radius-sm: 4px;
+  --nav-w: 248px;
+
+  --solid: #f3f3f3;
+  --layer: rgba(255, 255, 255, 0.5);
+  --layer-stroke: rgba(0, 0, 0, 0.06);
+  --card: rgba(255, 255, 255, 0.72);
+  --card-2: rgba(249, 249, 249, 0.6);
+  --card-hover: rgba(255, 255, 255, 0.9);
+  --stroke: rgba(0, 0, 0, 0.0578);
+  --stroke-2: rgba(0, 0, 0, 0.1);
+  --control: rgba(255, 255, 255, 0.7);
+  --control-hover: rgba(249, 249, 249, 0.5);
+  --control-stroke: rgba(0, 0, 0, 0.0578);
+  --control-stroke-bottom: rgba(0, 0, 0, 0.1622);
+  --subtle-hover: rgba(0, 0, 0, 0.0373);
+  --subtle-press: rgba(0, 0, 0, 0.0241);
+  --text: rgba(0, 0, 0, 0.894);
+  --text-2: rgba(0, 0, 0, 0.62);
+  --text-3: rgba(0, 0, 0, 0.45);
+  --accent: #006a6a;
+  --accent-hover: #0b7878;
+  --accent-press: #0f5a5a;
+  --on-accent: #ffffff;
+  --accent-soft: rgba(0, 106, 106, 0.09);
+  --accent-text: #005353;
+  --saffron: #f6be48;
+  --saffron-deep: #7c5800;
+  --ok: #0f7b0f;
+  --danger: #c42b1c;
+  --info-bg: rgba(246, 246, 246, 0.6);
+  --warn-bg: #fff4ce;
+  --warn-icon: #9d5d00;
+  --err-bg: #fde7e9;
+  --ok-bg: #dff6dd;
+  --shadow: 0 2px 4px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.08);
+  --shadow-lg: 0 8px 16px rgba(0, 0, 0, 0.14), 0 0 1px rgba(0, 0, 0, 0.1);
+  --scroll: rgba(0, 0, 0, 0.28);
+  color-scheme: light;
+}
+
+:root.dark {
+  --solid: #202020;
+  --layer: rgba(58, 58, 58, 0.3);
+  --layer-stroke: rgba(0, 0, 0, 0.1);
+  --card: rgba(255, 255, 255, 0.0512);
+  --card-2: rgba(255, 255, 255, 0.0326);
+  --card-hover: rgba(255, 255, 255, 0.0837);
+  --stroke: rgba(255, 255, 255, 0.0698);
+  --stroke-2: rgba(255, 255, 255, 0.093);
+  --control: rgba(255, 255, 255, 0.0605);
+  --control-hover: rgba(255, 255, 255, 0.0837);
+  --control-stroke: rgba(255, 255, 255, 0.0698);
+  --control-stroke-bottom: rgba(255, 255, 255, 0.093);
+  --subtle-hover: rgba(255, 255, 255, 0.0605);
+  --subtle-press: rgba(255, 255, 255, 0.0419);
+  --text: #ffffff;
+  --text-2: rgba(255, 255, 255, 0.786);
+  --text-3: rgba(255, 255, 255, 0.544);
+  --accent: #80d5d4;
+  --accent-hover: #93dfde;
+  --accent-press: #6cc0bf;
+  --on-accent: #002b2b;
+  --accent-soft: rgba(128, 213, 212, 0.12);
+  --accent-text: #9cf1f0;
+  --saffron: #f6be48;
+  --saffron-deep: #ffdea6;
+  --ok: #6ccb5f;
+  --danger: #ff99a4;
+  --info-bg: rgba(255, 255, 255, 0.0326);
+  --warn-bg: #433519;
+  --warn-icon: #fce100;
+  --err-bg: #442726;
+  --ok-bg: #393d1b;
+  --shadow: 0 2px 4px rgba(0, 0, 0, 0.26), 0 0 1px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 8px 16px rgba(0, 0, 0, 0.4), 0 0 1px rgba(0, 0, 0, 0.5);
+  --scroll: rgba(255, 255, 255, 0.3);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  /* Transparent so the Mica backdrop of the window shows through. */
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 14px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Outside Wails (browser preview) there is no Mica: use the solid colours. */
+:root.browser body { background: var(--solid); }
+:root.browser.dark body { background: radial-gradient(1200px 700px at 85% -10%, #10302f 0%, #202020 60%); }
+:root.browser:not(.dark) body { background: radial-gradient(1200px 700px at 85% -10%, #dcefee 0%, #f3f3f3 60%); }
+
+#app { height: 100%; }
+
+h1, h2, h3, p { margin: 0; }
+button, input, textarea, select { font: inherit; color: inherit; }
+input, textarea, .selectable { user-select: text; -webkit-user-select: text; }
+a { color: var(--accent-text); text-decoration: none; cursor: pointer; }
+a:hover { text-decoration: underline; }
+:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; border-radius: var(--radius-sm); }
+
+.ltr { direction: ltr; unicode-bidi: isolate; }
+.mono { font-family: var(--mono); font-size: 12.5px; }
+
+/* ---- type ramp ---- */
+.title { font-size: 28px; font-weight: 600; line-height: 1.3; }
+.subtitle { font-size: 20px; font-weight: 600; line-height: 1.4; }
+.body-strong { font-weight: 600; }
+.caption { font-size: 12px; color: var(--text-2); line-height: 1.5; }
+.muted { color: var(--text-2); }
+.faint { color: var(--text-3); }
+
+/* ---- scrollbars ---- */
+::-webkit-scrollbar { width: 12px; height: 12px; }
+::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: 6px; border: 4px solid transparent; background-clip: content-box; }
+::-webkit-scrollbar-thumb:hover { border-width: 3px; }
+::-webkit-scrollbar-track { background: transparent; }
+
+/* ---- cards ---- */
+.card {
+  background: var(--card);
+  border: 1px solid var(--stroke);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 16px;
+}
+.card.flat { box-shadow: none; }
+
+.section-title { font-size: 14px; font-weight: 600; margin: 24px 2px 8px; }
+.section-title:first-child { margin-top: 0; }
+
+/* Settings-style rows: icon · text · control */
+.row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 68px;
+  padding: 12px 16px;
+  background: var(--card);
+  border: 1px solid var(--stroke);
+  border-radius: var(--radius);
+}
+.row + .row { margin-top: 4px; }
+.row .text { flex: 1; min-width: 0; }
+.row .text .caption { margin-top: 1px; }
+.row > .icon-wrap { color: var(--text); display: grid; place-items: center; width: 24px; }
+.group > .row { border-radius: 0; margin-top: 0; }
+.group > .row + .row { border-top: none; }
+.group > .row:first-child { border-radius: var(--radius) var(--radius) 0 0; }
+.group > .row:last-child { border-radius: 0 0 var(--radius) var(--radius); }
+.group > .row:only-child { border-radius: var(--radius); }
+.row.sub { min-height: 52px; padding-inline-start: 56px; background: var(--card-2); }
+
+/* ---- buttons ---- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 4px 14px 5px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--control-stroke);
+  border-bottom-color: var(--control-stroke-bottom);
+  background: var(--control);
+  cursor: default;
+  white-space: nowrap;
+  transition: background 0.08s;
+}
+.btn:hover { background: var(--control-hover); }
+.btn:active { background: var(--subtle-press); color: var(--text-2); }
+.btn:disabled { opacity: 0.5; pointer-events: none; }
+.btn.accent {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: rgba(255, 255, 255, 0.08);
+  border-bottom-color: rgba(0, 0, 0, 0.4);
+}
+.btn.accent:hover { background: var(--accent-hover); }
+.btn.accent:active { background: var(--accent-press); color: var(--on-accent); opacity: 0.9; }
+.btn.subtle { background: transparent; border-color: transparent; }
+.btn.subtle:hover { background: var(--subtle-hover); }
+.btn.danger { color: var(--danger); }
+.btn.icon { padding: 0; width: 32px; }
+
+/* ---- inputs ---- */
+.input, .textarea, .select {
+  min-height: 32px;
+  padding: 5px 11px 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--control-stroke);
+  border-bottom: 1px solid var(--control-stroke-bottom);
+  background: var(--control);
+  outline: none;
+}
+.input:focus, .textarea:focus { border-bottom: 2px solid var(--accent); padding-bottom: 5px; background: var(--card-hover); }
+.textarea { width: 100%; resize: vertical; min-height: 120px; line-height: 1.6; }
+.select { appearance: none; padding-inline-end: 32px; background-image: none; cursor: default; }
+
+/* ---- pills / badges ---- */
+.badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 12px; line-height: 20px; padding: 0 8px; border-radius: 10px;
+  background: var(--subtle-hover); color: var(--text-2); white-space: nowrap;
+}
+.badge.ok { background: var(--ok-bg); color: var(--ok); }
+.badge.fail { background: var(--err-bg); color: var(--danger); }
+.badge.accent { background: var(--accent-soft); color: var(--accent-text); }
+
+/* ---- animations ---- */
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes fade-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.page-enter { animation: fade-in 0.18s cubic-bezier(0, 0, 0, 1); }
+
+.progress-ring { width: 16px; height: 16px; border: 2px solid var(--accent-soft); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

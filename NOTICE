@@ -29,6 +29,20 @@ It includes or depends on the following third-party work:
 * connect-ip-go (fork) — https://github.com/Diniboy1123/connect-ip-go —
   MIT License. Copyright (c) the quic-go authors and contributors.
 
+* Shroudly — https://github.com/umutxyp/Shroudly — MIT License,
+  Copyright (c) 2026 Codeshare Technology Ltd. The Windows app follows its
+  patterns (HKCU system-proxy/PAC with snapshot-and-restore, a one-time UAC
+  scheduled task for the privileged helper, detection of conflicting DPI
+  tools) and the CI censor lab follows its scenario design. The code was
+  written independently in Go.
+
+* Wails v3 — https://wails.io — MIT License. Svelte — MIT License.
+* wireguard/windows (tunnel/winipcfg, wintun bindings) — MIT License.
+* Wintun — https://www.wintun.net — wintun.dll is redistributed unmodified
+  under the WireGuard LLC "Prebuilt Binaries License"
+  (LICENSES/Wintun-Prebuilt.txt) and used only through its public API.
+* go-winio — https://github.com/microsoft/go-winio — MIT License.
+
 * quic-go — https://github.com/quic-go/quic-go — MIT License.
 * wireguard-go — https://git.zx2c4.com/wireguard-go — MIT License,
   Copyright (C) Jason A. Donenfeld and WireGuard LLC.

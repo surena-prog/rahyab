@@ -4,8 +4,8 @@
 
 | Workflow | کی اجرا می‌شود | چه می‌کند |
 |---|---|---|
-| `ci.yml` | push به `main` و هر Pull Request | `gofmt` و vet برای چهار سکو، تست، تست race، ساخت CLI؛ سپس aar، APK دیباگ arm64 و lint. APK دیباگ و گزارش lint تا ۱۴ روز در بخش Artifacts می‌مانند. |
-| `release.yml` | push تگ `v*` | CLI برای linux/windows/darwin، `librahyab.so`، `rahyab.dll`، aar، APK برای هر معماری به‌همراه APK جامع، AAB (اگر امضا تنظیم شده باشد)، xcframework (آزمایشی) و `SHA256SUMS.txt`. همه در یک GitHub Release منتشر می‌شوند. |
+| `ci.yml` | push به `main` و هر Pull Request | `gofmt` و vet برای چهار سکو، تست، تست race، ساخت CLI؛ سپس aar، APK دیباگ arm64 و lint؛ آزمایشگاه سانسور (جدول در Summary)؛ اپ ویندوز: بررسی رابط، vet و تست، نصب‌کننده و نسخهٔ portable (Artifact) و تست روی windows-latest. APK دیباگ و گزارش lint تا ۱۴ روز در بخش Artifacts می‌مانند. |
+| `release.yml` | push تگ `v*` | CLI برای linux/windows/darwin، `librahyab.so`، `rahyab.dll`، aar، APK برای هر معماری به‌همراه APK جامع، AAB (اگر امضا تنظیم شده باشد)، نصب‌کننده و نسخهٔ portable ویندوز برای amd64 و arm64، xcframework (آزمایشی) و `SHA256SUMS.txt`. همه در یک GitHub Release منتشر می‌شوند. |
 | `release.yml` (دستی) | Actions ← Release ← Run workflow | همان ساخت، بدون انتشار. خروجی‌ها در Artifacts می‌مانند. |
 
 ## انتشار یک نسخه
@@ -55,6 +55,8 @@ cd android && ./gradlew assembleDebug      # نیاز: JDK 17، Android SDK 36،
 ```
 
 ## نکته‌ها
+
+- اپ ویندوز کاملاً روی لینوکس ساخته می‌شود (`desktop/packaging/windows/build.sh`): Go بدون cgo، منابع exe با `desktop/cmd/mksyso` و نصب‌کننده با NSIS. `wintun.dll` با هش ثابت دانلود و بررسی می‌شود. exeها هنوز امضای Authenticode ندارند، پس SmartScreen در اولین اجرا هشدار می‌دهد.
 
 - نسخهٔ gomobile همان نسخه‌ای است که در `go.mod` ثبت شده (`internal/tools/tools.go`). برای ارتقا: `go get golang.org/x/mobile@latest && go mod tidy`.
 - Dependabot هر هفته برای Go و Gradle و هر ماه برای Actions، Pull Request به‌روزرسانی باز می‌کند. ارتقای اصلی AGP (نسخهٔ 9) عمداً کنار گذاشته شده چون به Gradle 9 و مهاجرت نیاز دارد.

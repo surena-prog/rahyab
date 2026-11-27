@@ -197,10 +197,41 @@ jobs:
           path: dist/*.xcframework.zip
           retention-days: 7
 
+  windows:
+    name: Windows app (installer + portable)
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: desktop/go.mod
+          cache-dependency-path: desktop/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: desktop/frontend/package-lock.json
+      - name: Build
+        env:
+          UPDATE_KEYS: ${{ vars.RAHYAB_UPDATE_KEYS }}
+          UPDATE_URLS: ${{ vars.RAHYAB_UPDATE_URLS }}
+          SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq nsis > /dev/null
+          (cd desktop && go test -count=1 ./internal/... ./cmd/...)
+          desktop/packaging/windows/build.sh "${{ needs.version.outputs.name }}" amd64 arm64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/windows/*
+          retention-days: 7
+
   publish:
     name: Publish GitHub Release
-    needs: [version, core, android, apple]
-    if: ${{ always() && github.ref_type == 'tag' && needs.core.result == 'success' && needs.android.result == 'success' }}
+    needs: [version, core, android, apple, windows]
+    if: ${{ always() && github.ref_type == 'tag' && needs.core.result == 'success' && needs.android.result == 'success' && needs.windows.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write

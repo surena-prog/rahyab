@@ -16,6 +16,12 @@ mods() {
       -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}}{{end}}{{end}}' \
       ./cmd/rahyab ./mobile ./cbridge 2>/dev/null || true
   done
+  # Windows desktop app (separate module: Wails, wireguard/windows, go-winio).
+  for arch in amd64 arm64; do
+    (cd desktop && GOOS=windows GOARCH=$arch CGO_ENABLED=0 go list -tags production -deps \
+      -f '{{with .Module}}{{if not .Main}}{{if not .Replace}}{{.Path}} {{.Version}}{{end}}{{end}}{{end}}' \
+      . ./cmd/rahyab-tun 2>/dev/null || true)
+  done
   # gomobile-generated glue (go/Seq) links golang.org/x/mobile/bind/seq into the aar.
   go list -m -f '{{.Path}} {{.Version}}' golang.org/x/mobile
 }
@@ -55,7 +61,14 @@ HDR
   cat LICENSES/zapret2-MIT.txt
   section "usque (https://github.com/Diniboy1123/usque) - WARP API / MASQUE protocol constants"
   cat LICENSES/usque-MIT.txt
-  section "Vazirmatn font (https://github.com/rastikerdar/vazirmatn) - Android app"
+  section "Shroudly (https://github.com/umutxyp/Shroudly) - Windows proxy/helper patterns, censor lab design"
+  cat LICENSES/Shroudly-MIT.txt
+  section "Svelte (https://github.com/sveltejs/svelte) - Windows app UI runtime"
+  cat LICENSES/Svelte-MIT.txt
+  printf '\n@wailsio/runtime (the JavaScript half of Wails) is MIT licensed; see the\ngithub.com/wailsapp/wails/v3 section above.\n'
+  section "Wintun (https://www.wintun.net) - wintun.dll shipped with the Windows app"
+  cat LICENSES/Wintun-Prebuilt.txt
+  section "Vazirmatn font (https://github.com/rastikerdar/vazirmatn) - Android and Windows apps"
   cat LICENSES/Vazirmatn-OFL-1.1.txt
   section "Android app libraries - Apache License 2.0"
   cat <<'AND'

@@ -8,6 +8,7 @@
 - با روت/ادمین: موتور zapret2 (nfqws2 / winws2) فقط برای endpoint تونل
 - اسکن داخل برنامه (netstack) با راستی‌آزمایی `warp=on`، یادگیری به ازای هر شبکه، failover خودکار
 - خروجی‌ها: Android `.aar`، iOS/macOS `.xcframework`، Windows `.dll`، Linux `.so`، CLI
+- اپ‌ها: Android (Kotlin/Compose) و Windows (Wails)
 
 📐 معماری کامل: [`docs/ARCHITECTURE.fa.md`](docs/ARCHITECTURE.fa.md)
 
@@ -76,9 +77,26 @@ rahyab.updateUrls=https://mirror1/bundle.json,https://mirror2/bundle.json
 
 خروجی: APK جداگانه برای arm64-v8a، armeabi-v7a و x86_64 به‌همراه یک APK جامع. minSdk 24 و targetSdk 36. سرویس VPN روی Android 14+ نوع `systemExempted` را امتحان می‌کند و اگر رد شد به `specialUse` برمی‌گردد. برای انتشار در Play باید توضیح specialUse را در کنسول ثبت کنید. کلیدهای WARP از پشتیبان‌گیری ابری و انتقال دستگاه مستثنا هستند.
 
+## اپ Windows
+
+کد در [`desktop/`](desktop/) است: Go + [Wails v3](https://wails.io) (WebView2) با رابط Svelte به سبک Windows 11 (Mica)، فارسی راست‌به‌چپ با وزیرمتن، انگلیسی، تم روشن/تیره، آیکون کنار ساعت و اجرا هنگام ورود به ویندوز. نصب‌کننده حدود ۹ مگابایت است و به دسترسی مدیر نیاز ندارد.
+
+- **حالت پروکسی سیستم (پیش‌فرض، بدون مدیر):** هسته SOCKS5 اجرا می‌کند، برنامه یک پروکسی HTTP و فایل PAC روی `127.0.0.1` می‌سازد و آن را در تنظیمات اینترنت کاربر (HKCU) می‌گذارد. تنظیمات قبلی کاربر ذخیره می‌شود و هنگام قطع، خروج، خروج از حساب ویندوز و حتی بعد از کرش (در اجرای بعدی) دقیقاً برمی‌گردد. سایت‌های `.ir` در حالت «ایران مستقیم» از پروکسی رد نمی‌شوند.
+- **حالت تونل کامل (TUN، اختیاری):** برای همهٔ برنامه‌ها، بازی‌ها و UDP. سرویس کوچک `rahyab-tun.exe` فقط **یک بار** با تأیید UAC به‌صورت یک Scheduled Task در `%ProgramFiles%\Rahyab\tun` نصب می‌شود؛ آداپتور Wintun را می‌سازد و بسته‌ها را از راه یک named pipe مخصوص همان کاربر به برنامه می‌دهد. خود موتور با دسترسی عادی اجرا می‌شود.
+- برنامه ابزارهای ناسازگار (GoodbyeDPI، zapret/winws، VPNهای دیگر و…) را تشخیص می‌دهد و فقط هشدار می‌دهد.
+
+```bash
+cd desktop/frontend && npm ci && npm run dev    # پیش‌نمایش رابط در مرورگر با داده‌های ساختگی (?state=connected&lang=en&theme=dark)
+desktop/packaging/windows/build.sh 0.2.0 amd64 arm64   # روی لینوکس: exe، نصب‌کنندهٔ NSIS و نسخهٔ portable در dist/windows
+```
+
+## آزمایشگاه سانسور
+
+[`scripts/censor-lab.sh`](scripts/censor-lab.sh) بدون روت (با user namespace) یک کلاینت، یک «دستگاه DPI» و یک سرور را در namespaceهای جدا می‌سازد و همهٔ روش‌های کاتالوگ را در برابر چند مدل فیلترینگ امتحان می‌کند: تطبیق SNI در هر بسته، همان با تزریق RST، بازسازی جریان TCP و خواندن اولین رکورد TLS، و دسته‌بندی جریان UDP با اولین بسته (QUIC با SNI رمزگشایی‌شده و دست‌دهی WireGuard). فاصلهٔ سرور هم شبیه‌سازی می‌شود تا بسته‌های TTL پایین به سرور نرسند. CI هم بررسی می‌کند که روش‌های کلیدی همچنان عبور کنند و هم اینکه اتصال بدون روش واقعاً مسدود شود. جدول نتیجه در خلاصهٔ اجرای CI می‌آید.
+
 ## CI و انتشار
 
-همهٔ خروجی‌ها با GitHub Actions ساخته می‌شوند. هر push و Pull Request تست و APK دیباگ می‌سازد. با push یک تگ `v*`، همهٔ خروجی‌ها (APK، AAB، aar، CLI، dll، so و xcframework) در Releases منتشر می‌شوند. تنظیم امضا و کلیدها: [`docs/RELEASING.md`](docs/RELEASING.md).
+همهٔ خروجی‌ها با GitHub Actions ساخته می‌شوند. هر push و Pull Request تست و APK دیباگ می‌سازد. با push یک تگ `v*`، همهٔ خروجی‌ها (APK، AAB، نصب‌کننده و نسخهٔ portable ویندوز، aar، CLI، dll، so و xcframework) در Releases منتشر می‌شوند. تنظیم امضا و کلیدها: [`docs/RELEASING.md`](docs/RELEASING.md).
 
 ## مجوز
 
