@@ -38,6 +38,8 @@ jobs:
         run: make test
       - name: race
         run: make race
+      - name: fuzz (short)
+        run: make fuzz FUZZTIME=15s
       - name: cross-compile CLI
         run: make cli-all VERSION="0.0.0-${GITHUB_SHA::7}"
 

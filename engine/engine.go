@@ -21,6 +21,7 @@ import (
 
 	"github.com/rahyab/rahyab-core/caps"
 	"github.com/rahyab/rahyab-core/desync"
+	"github.com/rahyab/rahyab-core/dnsx"
 	"github.com/rahyab/rahyab-core/netx"
 	"github.com/rahyab/rahyab-core/probe"
 	"github.com/rahyab/rahyab-core/routing"
@@ -49,8 +50,11 @@ type Config struct {
 	// ClampMSS for MASQUE HTTP/3: 0 = 1160 (default), -1 = off.
 	ClampMSS   int
 	UpdateURLs []string
-	Logf       func(format string, args ...any)
-	OnEvent    func(Event)
+	// DNS resolves the API and catalog mirror names (system resolver and
+	// DNS-over-HTTPS in parallel, poisoned answers refused). nil = default.
+	DNS     *dnsx.Resolver
+	Logf    func(format string, args ...any)
+	OnEvent func(Event)
 }
 
 // Event is emitted for UI / logs.
@@ -96,6 +100,9 @@ func New(cfg Config) (*Engine, error) {
 	}
 	if cfg.OnEvent == nil {
 		cfg.OnEvent = func(Event) {}
+	}
+	if cfg.DNS == nil {
+		cfg.DNS = &dnsx.Resolver{Dialer: cfg.Dialer, Logf: cfg.Logf}
 	}
 	e := &Engine{cfg: cfg, acctPath: filepath.Join(cfg.DataDir, "account.json"), rot: map[warp.Transport]*warp.Rotator{}}
 	if cfg.Caps != nil {
@@ -216,7 +223,7 @@ func (e *Engine) UpdateCatalog(ctx context.Context, via routing.ContextDialer) (
 		return nil, errors.New("engine: updates not configured")
 	}
 	if via == nil {
-		via = e.cfg.Dialer
+		via = e.cfg.DNS // direct, with DoH: mirrors are often DNS-poisoned
 	}
 	tr := &http.Transport{DialContext: via.DialContext, ForceAttemptHTTP2: true, TLSHandshakeTimeout: 15 * time.Second}
 	defer tr.CloseIdleConnections()
@@ -250,8 +257,12 @@ func (e *Engine) NetworkID() string { return e.cfg.NetworkID }
 // the device changes Wi-Fi / SIM).
 func (e *Engine) SetNetworkID(id string) {
 	e.mu.Lock()
+	changed := e.cfg.NetworkID != id
 	e.cfg.NetworkID = id
 	e.mu.Unlock()
+	if changed {
+		e.cfg.DNS.CloseIdle() // answers and connections belong to the old network
+	}
 }
 
 func (e *Engine) network() string {
@@ -312,8 +323,7 @@ func (e *Engine) EnsureAccount(ctx context.Context, t warp.Transport) error {
 	}
 	var errs []error
 	for _, s := range plans {
-		o := e.cfg.API
-		o.Dialer = e.cfg.Dialer
+		o := e.apiOptions()
 		name := "direct"
 		if s != nil {
 			o.TCP = s.TCP
@@ -352,9 +362,7 @@ func (e *Engine) EnsureAccount(ctx context.Context, t warp.Transport) error {
 // SetLicense applies a WARP+ license key to every registered device. The key
 // is not stored.
 func (e *Engine) SetLicense(ctx context.Context, key string) error {
-	o := e.cfg.API
-	o.Dialer = e.cfg.Dialer
-	api := warp.NewAPI(o)
+	api := warp.NewAPI(e.apiOptions())
 	acct := e.Account()
 	var errs []error
 	if m := acct.Masque; m != nil && m.DeviceID != "" {
@@ -448,4 +456,14 @@ func (e *Engine) endpointFor(s *strategy.Strategy) netip.AddrPort {
 		}
 	}
 	return e.nextEndpoint(s.Transport)
+}
+
+// apiOptions are the WARP API options with the engine's dialer and resolver.
+func (e *Engine) apiOptions() warp.APIOptions {
+	o := e.cfg.API
+	o.Dialer = e.cfg.Dialer
+	if o.Lookup == nil {
+		o.Lookup = e.cfg.DNS.LookupNetIP
+	}
+	return o
 }

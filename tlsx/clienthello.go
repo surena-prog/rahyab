@@ -68,7 +68,7 @@ func ParseClientHello(b []byte) (*ClientHello, error) {
 	default:
 		return nil, ErrNotClientHello
 	}
-	if b[p] != HandshakeClientHello {
+	if len(b) < p+handshakeHeaderLen || b[p] != HandshakeClientHello {
 		return nil, ErrNotClientHello
 	}
 	ch.HandshakeOff = p

@@ -28,6 +28,7 @@ type link struct {
 	shared   *tunnel.SharedDevice // WireGuard: survives per-attempt devices
 	raw      *rawengine.Engine
 	started  time.Time
+	cancel   context.CancelFunc // context of a session handed over by the race
 }
 
 func (l *link) close() {
@@ -42,6 +43,9 @@ func (l *link) close() {
 	}
 	if l.raw != nil {
 		_ = l.raw.Stop()
+	}
+	if l.cancel != nil {
+		l.cancel()
 	}
 }
 
@@ -115,6 +119,11 @@ type upOptions struct {
 	reconnect bool          // MASQUE: reconnect in background (connect mode)
 	timeout   time.Duration // first connection
 	onState   tunnel.StateFunc
+	// first is a MASQUE session already established by the race; it is
+	// used for the first connection instead of dialing. firstCancel ends
+	// its context and is called when the link closes.
+	first       *warp.MasqueSession
+	firstCancel context.CancelFunc
 }
 
 // up starts strategy s towards ep on dev. dev is owned by the link (pass a
@@ -123,7 +132,11 @@ func (e *Engine) up(ctx context.Context, s *strategy.Strategy, ep netip.AddrPort
 	if o.timeout == 0 {
 		o.timeout = 12 * time.Second
 	}
-	l := &link{strategy: s, endpoint: ep, started: time.Now()}
+	l := &link{strategy: s, endpoint: ep, started: time.Now(), cancel: o.firstCancel}
+	if o.first != nil && (s.Raw != "" || s.Transport == warp.WireGuard) {
+		o.first.Close() // not usable here
+		o.first = nil
+	}
 	udp, tcp := s.UDP, s.TCP
 	if s.Raw != "" {
 		if !e.caps.RawEngine {
@@ -181,7 +194,14 @@ func (e *Engine) up(ctx context.Context, s *strategy.Strategy, ep netip.AddrPort
 		}
 	default:
 		attempt := 0
+		first := o.first
 		dial := func(ctx context.Context) (*warp.MasqueSession, error) {
+			if first != nil {
+				m := first
+				first = nil
+				attempt++
+				return m, nil
+			}
 			target := ep
 			if attempt > 0 && attempt%2 == 0 && l.raw == nil {
 				target = e.nextEndpoint(s.Transport) // rotate on repeated reconnects

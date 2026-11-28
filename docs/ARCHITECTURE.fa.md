@@ -68,6 +68,7 @@ TUN mode:    OS TUN fd ─────► SharedDevice.Handle ──────
 | `quicx` | ساخت/پارس QUIC Initial (کلیدهای v1، header protection) | برای decoyهای `quic@<sni>` |
 | `blobs` | payloadهای جعلی: blobهای zapret2 (`quic_google`, `tls_google`, `stun`, `dns`, `dtls`, `wg_init`, `quic_short`) + مولدها `quic@sni`, `tls@sni`, `rnd@n-m`, `zero@n`, `hex@..` | |
 | `desync` | **TCPPlan**: split، disorder (سگمنت اول با TTL پایین)، tlsrec (ثابت یا تصادفی)، chunk، delay، OOB — روی اولین write اعمال می‌شود. **UDPPlan**: ارسال decoy از *همان سوکت* قبل از هندشیک، با TTL اختیاری و فاصله | کاملاً بدون روت |
+| `dnsx` | resolve نام‌ها روی شبکهٔ فیلترشده: DNS سیستم + DoH موازی، رد پاسخ مسموم، کش | برای API، mirrorهای کاتالوگ و گزارش عیب‌یابی |
 | `netx` | `Dialer` با `Protector` (معادل `VpnService.protect`) و bind به interface (Linux `SO_BINDTODEVICE`، macOS `IP_BOUND_IF`، Windows `IP_UNICAST_IF`) | اگر protect شکست بخورد سوکت استفاده **نمی‌شود** (جلوگیری از حلقهٔ VPN) |
 | `warp` | کلاینت API (ثبت دستگاه، enroll کلید P-256 برای MASQUE، کلید Curve25519 برای WG، لایسنس WARP+)، ذخیرهٔ اتمیک حساب، فهرست endpointها و `Rotator`، `DialMasque` (H3/H2)، `ProbeWireGuard` (ساخت handshake initiation بدون wireguard-go) | IPهای جایگزین API در صورت مسدود بودن DNS؛ desync روی TLS خود API هم قابل اعمال است |
 | `tunnel` | پمپ بستهٔ MASQUE با reconnect و backoff، WireGuard با `NoiseBind` (decoy قبل از هر initiation، بایت‌های reserved)، `SharedDevice` (تعویض تونل بدون بستن TUN)، SOCKS5 (CONNECT + UDP ASSOCIATE + احراز هویت)، `TUNFromFD` و `CreateTUN` | |
@@ -161,6 +162,8 @@ type Capabilities struct {
 
 - **MASQUE**: ثبت با کلید WG موقت → `PATCH /reg/{id}` با کلید عمومی P-256 (`secp256r1`، `tunnel_type=masque`) → ذخیرهٔ کلید سرور (PEM) برای pin کردن. اگر enroll نیمه‌کاره بماند، دفعهٔ بعد همان دستگاه ادامه داده می‌شود (دستگاه تکراری ساخته نمی‌شود).
 - **WireGuard**: کلید Curve25519 + سه بایت `reserved` از `client_id`.
+- **یافتن آدرس API** (`dnsx`): DNS سیستم و چند DoH عمومی (Cloudflare، Google، Quad9، AdGuard، OpenDNS، DNS.SB، Mullvad) **هم‌زمان** پرسیده می‌شوند؛ اتصال به DoH با IP ثابت و تأیید گواهی به نام همان سرویس است و سوکت‌ها protect می‌شوند. پاسخ‌های جعلی (صفحهٔ مسدودی `10.10.34.x`، آدرس‌های خصوصی/رزرو) **رد** می‌شوند و اولین پاسخ سالم برنده است؛ سرویسی که آخرین بار جواب داده دفعهٔ بعد اول امتحان می‌شود. پاسخ‌ها طبق TTL (۱ تا ۱۰ دقیقه) کش می‌شوند و با عوض شدن شبکه پاک می‌شوند. آدرس‌های ثابت `DefaultAPIFallbackIPs` همیشه پشت سر نتایج DNS اضافه می‌شوند.
+- **اتصال موازی به API**: آدرس‌ها (اول IPv4) با فاصلهٔ ۴۰۰ میلی‌ثانیه یا بلافاصله پس از شکست قبلی، هم‌زمان امتحان می‌شوند (happy-eyeballs) و اولین handshake موفق TLS برنده است؛ یک IP سیاه‌چاله‌شده دیگر ۱۰ ثانیه هزینه ندارد.
 - اگر API مستقیماً در دسترس نباشد، همان desyncهای H2 روی TLS خود API امتحان می‌شوند و روش موفق برای `api:<network>` به خاطر سپرده می‌شود. خطای HTTP از API (مثلاً 429) یعنی «مسدود نیست» و تلاش بیشتر انجام نمی‌شود.
 - پیش از ثبت، **کاربر باید شرایط استفادهٔ WARP را بپذیرد** (CLI: `--accept-tos`).
 
@@ -191,7 +194,8 @@ ss, _ := eng.Connect(ctx, engine.ConnectOptions{
 })
 ```
 
-- **auto**: کاندیداها به ترتیب امتحان می‌شوند تا یکی وصل شود.
+- **auto — مسابقهٔ کاندیداها** (`engine/race.go`): به جای امتحان پشت‌سرهم، تا ۳ کاندیدا هم‌زمان handshake می‌کنند؛ هر ۱.۵ ثانیه (یا بلافاصله پس از شکست یکی) نفر بعدی شروع می‌شود و اولین موفق برنده است؛ بقیه لغو و بسته می‌شوند. فقط handshake مسابقه می‌دهد؛ برنده سپس به دستگاه وصل و (در صورت `Verify`) با trace بررسی می‌شود — اگر trace رد شد، بقیه دوباره مسابقه می‌دهند. ترتیب کاندیداها «متنوع» می‌شود: بعد از بهترین، بهترینِ هر transport دیگر می‌آید، تا اگر کل QUIC بسته باشد همهٔ جایگاه‌ها با H3 پر نشوند (در تست: QUIC سیاه‌چاله → اتصال H2 در ۱.۵ ثانیه به جای ده‌ها ثانیه). استراتژی‌های موتور روت (که فیلتر بستهٔ کل سیستم را عوض می‌کنند) هرگز مسابقه نمی‌دهند و در آخر پشت‌سرهم امتحان می‌شوند. استراتژی انتخابی کاربر اول به تنهایی امتحان می‌شود.
+- failover هم از همین مسابقه استفاده می‌کند.
 - **MASQUE**: reconnect خودکار با backoff نمایی (حداکثر ۳۰ ثانیه)؛ در تلاش‌های زوج endpoint عوض می‌شود. `tls: access denied` یعنی کلید باطل شده → پاک‌کردن پروفایل و ثبت مجدد.
 - **پایش سلامت** (پیش‌فرض هر ۱۵ ثانیه): MASQUE متوقف شده، یا WG بدون هندشیک بیش از ۳.۵ دقیقه → **failover** به استراتژی بعدی (اول امتحان‌نشده‌ها، بعد بقیه، در آخر همان استراتژی).
 - **SharedDevice**: در حالت TUN، fd سیستم‌عامل یک بار باز می‌شود و هر تونل جدید یک `Handle` می‌گیرد؛ تعویض استراتژی بدون بستن VPN سیستم‌عامل انجام می‌شود. چون آدرس IP رابط در MASQUE و WG متفاوت است، در حالت TUN فقط استراتژی‌هایی با همان آدرس‌ها مجازند (`Transports` را مطابق آدرس‌های TUN بدهید). در حالت SOCKS برای هر تونل netstack تازه ساخته و upstream سرور SOCKS به‌صورت اتمیک عوض می‌شود.
@@ -330,6 +334,9 @@ make linux-so
 | `tunnel` | wireguard-go واقعی + decoy + SOCKS5 |
 | `engine` | **همهٔ ۱۶ استراتژی MASQUE** (H3 با decoy و H2 با split/tlsrec/oob/fragment) در برابر سرور CONNECT-IP محلی با mTLS و pin کلید؛ اسکن سریع WG با تأیید دوگانه؛ اتصال SOCKS؛ حالت TUN با failover روی همان دستگاه |
 | `rawengine`, `strategy`, `probe`, `mobile`, `netx` | تولید آرگومان/قوانین nft، import zapret2، رتبه‌بندی، API موبایل (split و routes)، protect سوکت |
+| `dnsx` | DoH روی HTTP/2 با گواهی واقعی، رد پاسخ صفحهٔ مسدودی، برنده شدن سرویس سالم کندتر در برابر سرویس سریع مسموم، عدم انسداد با سرویس مرده، کش |
+| `engine` (race) | ترتیب متنوع و اتصال سریع وقتی QUIC کاملاً سیاه‌چاله است |
+| **fuzz** (`make fuzz`) | پارسر استراتژی، ClientHello، markerها، تکه‌کردن رکورد TLS، QUIC Initial، پاسخ DoH، بستهٔ امضاشده — دو panic واقعی (ClientHello کوتاه و طول token نامعتبر QUIC) با همین fuzz پیدا و رفع شد؛ ورودی‌های crash در `testdata/fuzz` به تست رگرسیون تبدیل شده‌اند. CI هر هدف را ۱۵ ثانیه fuzz می‌کند. |
 | `routing` | تطابق دامنه/IP/GeoIP، محاسبهٔ مکمل مسیرها و بودجهٔ مسیر، Dialer |
 | `update` | امضا/تأیید، کلید ناشناس، امضای نادرست، replay، انقضا، mirror خراب |
 | `tunnel` (MSS) | clamp در SYN IPv4/IPv6 و درستی checksum |

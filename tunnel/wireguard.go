@@ -99,11 +99,11 @@ func (w *WireGuard) SetEndpoint(ep netip.AddrPort) error {
 	return w.dev.IpcSet(fmt.Sprintf("public_key=%s\nupdate_only=true\nendpoint=%s\n", w.peer, ep))
 }
 
-// LastHandshake returns the time of the last completed handshake.
-func (w *WireGuard) LastHandshake() time.Time {
+// peerInfo reads the peer's handshake time and byte counters.
+func (w *WireGuard) peerInfo() (hs time.Time, rx, tx uint64) {
 	s, err := w.dev.IpcGet()
 	if err != nil {
-		return time.Time{}
+		return
 	}
 	var sec, nsec int64
 	sc := bufio.NewScanner(strings.NewReader(s))
@@ -114,12 +114,29 @@ func (w *WireGuard) LastHandshake() time.Time {
 			sec, _ = strconv.ParseInt(v, 10, 64)
 		case "last_handshake_time_nsec":
 			nsec, _ = strconv.ParseInt(v, 10, 64)
+		case "rx_bytes":
+			rx, _ = strconv.ParseUint(v, 10, 64)
+		case "tx_bytes":
+			tx, _ = strconv.ParseUint(v, 10, 64)
 		}
 	}
-	if sec == 0 {
-		return time.Time{}
+	if sec != 0 {
+		hs = time.Unix(sec, nsec)
 	}
-	return time.Unix(sec, nsec)
+	return
+}
+
+// LastHandshake returns the time of the last completed handshake.
+func (w *WireGuard) LastHandshake() time.Time {
+	hs, _, _ := w.peerInfo()
+	return hs
+}
+
+// Stats returns the bytes received and sent through the tunnel (including
+// WireGuard overhead).
+func (w *WireGuard) Stats() (rx, tx uint64) {
+	_, rx, tx = w.peerInfo()
+	return
 }
 
 // WaitHandshake blocks until a handshake completed or ctx expires.

@@ -194,17 +194,20 @@ func ParseInitial(b []byte) (*Initial, error) {
 	in.SCID = append([]byte(nil), b[p:p+sl]...)
 	p += sl
 	tokLen, n := readVarint(b[p:])
-	if n == 0 {
+	if n == 0 || tokLen > uint64(len(b)) {
 		return nil, errors.New("quicx: bad token length")
 	}
 	p += n + int(tokLen)
+	if p >= len(b) {
+		return nil, errors.New("quicx: short packet")
+	}
 	length, n := readVarint(b[p:])
-	if n == 0 {
+	if n == 0 || length > uint64(len(b)) {
 		return nil, errors.New("quicx: bad length")
 	}
 	p += n
 	pnOff := p
-	if pnOff+4+16 > len(b) || pnOff+int(length) > len(b) {
+	if pnOff+4+16 > len(b) || pnOff+int(length) > len(b) || int(length) < 4+16 {
 		return nil, errors.New("quicx: short packet")
 	}
 	k, err := clientInitialKeys(in.DCID)
@@ -248,7 +251,7 @@ func collectCrypto(plain []byte) []byte {
 			p += n1
 			l, n2 := readVarint(plain[p:])
 			p += n2
-			if n1 == 0 || n2 == 0 || p+int(l) > len(plain) {
+			if n1 == 0 || n2 == 0 || l > uint64(len(plain)-p) {
 				return assemble(chunks)
 			}
 			chunks = append(chunks, cryptoChunk{off, plain[p : p+int(l)]})

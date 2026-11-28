@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/rahyab/rahyab-core/blobs"
+	"github.com/rahyab/rahyab-core/dnsx"
 	"github.com/rahyab/rahyab-core/strategy"
 	"github.com/rahyab/rahyab-core/warp"
 )
@@ -108,7 +109,7 @@ func (e *Engine) Diagnose(ctx context.Context) Report {
 				var list []string
 				for _, a := range addrs {
 					list = append(list, a.String())
-					if poisonNet.Contains(a.Unmap()) || a.IsPrivate() || a.IsUnspecified() {
+					if poisonNet.Contains(a.Unmap()) || dnsx.Bogus(a.Unmap()) {
 						c.OK, c.Verdict = false, "dns_poisoned"
 					}
 				}
@@ -117,6 +118,25 @@ func (e *Engine) Diagnose(ctx context.Context) Report {
 			add(c)
 		})
 	}
+
+	// DNS-over-HTTPS only: shows whether the core can still resolve when the
+	// network's DNS is poisoned.
+	run(func() {
+		start := time.Now()
+		doh := &dnsx.Resolver{Dialer: d, NoSys: true, Timeout: 8 * time.Second}
+		addrs, err := doh.LookupNetIP(ctx, "ip", warp.DefaultAPIHost)
+		c := Check{Name: "doh", Target: warp.DefaultAPIHost, Ms: time.Since(start).Milliseconds(), OK: err == nil}
+		if err != nil {
+			c.Detail, c.Verdict = err.Error(), verdict(err)
+		} else {
+			var list []string
+			for _, a := range addrs {
+				list = append(list, a.String())
+			}
+			c.Detail = strings.Join(list, ",")
+		}
+		add(c)
+	})
 
 	tlsProbe := func(name, addr, sni string, alpn []string) {
 		run(func() {
@@ -232,7 +252,10 @@ func summarize(cs []Check) []string {
 	}
 	var out []string
 	if poisoned {
-		out = append(out, "DNS is poisoned: the core already falls back to fixed API IPs; use DoH/1.1.1.1 inside the tunnel.")
+		out = append(out, "DNS is poisoned: the core resolves with DNS-over-HTTPS and fixed API IPs instead; use 1.1.1.1 inside the tunnel.")
+	}
+	if v := count["doh"]; v[1] > 0 && v[0] == 0 {
+		out = append(out, "DNS-over-HTTPS resolvers are blocked too: registration relies on the built-in API addresses.")
 	}
 	if v := count["quic"]; v[1] > 0 && v[0] == 0 {
 		out = append(out, "UDP/QUIC to WARP is blocked: prefer masque-h2 strategies.")

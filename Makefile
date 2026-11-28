@@ -8,7 +8,7 @@ LDFLAGS := -s -w -X main.version=$(VERSION)
 ANDROID_LDFLAGS := -extldflags=-Wl,-z,max-page-size=16384
 OUT     := dist
 
-.PHONY: all test race vet cli cli-all android ios windows-dll linux-so clean
+.PHONY: all test race fuzz vet cli cli-all android ios windows-dll linux-so clean
 
 all: vet test cli
 
@@ -17,6 +17,16 @@ test:
 
 race:
 	CGO_ENABLED=1 go test -race -count=1 ./...
+
+# Short fuzzing of every parser that reads network or catalog input
+# (FUZZTIME=5m for a longer run). Crashers land in */testdata/fuzz and
+# become regression tests.
+FUZZTIME ?= 20s
+FUZZ_TARGETS = strategy:FuzzParseLine tlsx:FuzzParseClientHello tlsx:FuzzFragmentRecord \
+	tlsx:FuzzParseMarkers quicx:FuzzParseInitial dnsx:FuzzParseAnswer update:FuzzVerify
+fuzz:
+	@for t in $(FUZZ_TARGETS); do echo "== $$t"; \
+	  go test ./$${t%%:*} -run '^$$' -fuzz "^$${t#*:}\$$" -fuzztime $(FUZZTIME) || exit 1; done
 
 vet:
 	gofmt -l . | (! grep .) && go vet ./...

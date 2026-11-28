@@ -22,6 +22,8 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
+	"slices"
 	"strings"
 	"time"
 
@@ -40,13 +42,16 @@ const (
 // DefaultAPIFallbackIPs are tried after DNS when the system resolver fails or
 // returns poisoned answers. The TLS certificate is always verified, so a
 // stale IP can only fail, never be trusted.
-var DefaultAPIFallbackIPs = []string{"162.159.137.105", "162.159.138.105"}
+var DefaultAPIFallbackIPs = []string{"162.159.137.105", "162.159.138.105", "162.159.143.174", "172.66.3.170"}
 
 // APIOptions configures the API client.
 type APIOptions struct {
-	Dialer        *netx.Dialer
-	TCP           *desync.TCPPlan // optional desync for the API TLS handshake
-	ConnectIPs    []string        // fixed IPs; empty = DNS then DefaultAPIFallbackIPs
+	Dialer     *netx.Dialer
+	TCP        *desync.TCPPlan // optional desync for the API TLS handshake
+	ConnectIPs []string        // fixed IPs; empty = DNS then DefaultAPIFallbackIPs
+	// Lookup resolves Host (e.g. dnsx with DNS-over-HTTPS); nil = the
+	// system resolver through the protected dialer.
+	Lookup        func(ctx context.Context, network, host string) ([]netip.Addr, error)
 	Host          string
 	Version       string
 	ClientVersion string
@@ -104,25 +109,50 @@ func (a *API) candidates(ctx context.Context) []string {
 		return a.o.ConnectIPs
 	}
 	var out []string
-	rctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	rctx, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
-	if ips, err := a.o.Dialer.Resolver().LookupHost(rctx, a.o.Host); err == nil {
+	lookup := a.o.Lookup
+	if lookup == nil {
+		lookup = a.o.Dialer.Resolver().LookupNetIP
+	}
+	if ips, err := lookup(rctx, "ip", a.o.Host); err == nil {
 		for _, ip := range ips {
-			if p := net.ParseIP(ip); p != nil && !p.IsLoopback() && !p.IsPrivate() && !p.IsUnspecified() {
-				out = append(out, ip)
+			ip = ip.Unmap()
+			if !ip.IsLoopback() && !ip.IsPrivate() && !ip.IsUnspecified() {
+				out = append(out, ip.String())
 			}
 		}
 	}
-	return append(out, DefaultAPIFallbackIPs...)
+	// IPv4 first: many Iranian networks have broken IPv6.
+	slices.SortStableFunc(out, func(a, b string) int {
+		return boolCmp(strings.Contains(a, ":"), strings.Contains(b, ":"))
+	})
+	for _, ip := range DefaultAPIFallbackIPs {
+		if !slices.Contains(out, ip) {
+			out = append(out, ip)
+		}
+	}
+	return out
 }
 
+// dialTLS connects to the first candidate that completes a TLS handshake.
+// Candidates are tried concurrently, started apiStagger apart (or as soon
+// as one fails), so a black-holed address costs no more than the stagger.
 func (a *API) dialTLS(ctx context.Context, _, _ string) (net.Conn, error) {
-	var errs []error
-	for _, ip := range a.candidates(ctx) {
+	const apiStagger = 400 * time.Millisecond
+	cands := a.candidates(ctx)
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	type res struct {
+		c   *tls.Conn
+		err error
+	}
+	results := make(chan res, len(cands))
+	try := func(ip string) {
 		raw, err := a.o.Dialer.DialTCP(ctx, net.JoinHostPort(ip, a.o.Port))
 		if err != nil {
-			errs = append(errs, err)
-			continue
+			results <- res{err: err}
+			return
 		}
 		tc := tls.Client(desync.Wrap(raw, a.o.TCP), &tls.Config{
 			ServerName: a.o.Host,
@@ -130,15 +160,57 @@ func (a *API) dialTLS(ctx context.Context, _, _ string) (net.Conn, error) {
 			MinVersion: tls.VersionTLS12,
 			RootCAs:    a.o.RootCAs,
 		})
-		hctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		hctx, hcancel := context.WithTimeout(ctx, 10*time.Second)
 		err = tc.HandshakeContext(hctx)
-		cancel()
+		hcancel()
 		if err != nil {
 			_ = raw.Close()
-			errs = append(errs, fmt.Errorf("%s: %w", ip, err))
-			continue
+			results <- res{err: fmt.Errorf("%s: %w", ip, err)}
+			return
 		}
-		return tc, nil
+		results <- res{c: tc}
+	}
+	var errs []error
+	next, inflight := 0, 0
+	timer := time.NewTimer(0)
+	defer timer.Stop()
+	for next < len(cands) || inflight > 0 {
+		var tick <-chan time.Time
+		if next < len(cands) {
+			tick = timer.C
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-tick:
+			go try(cands[next])
+			next++
+			inflight++
+			timer.Reset(apiStagger)
+		case r := <-results:
+			inflight--
+			if r.err == nil {
+				cancel()
+				go func(n int) { // close late winners
+					for ; n > 0; n-- {
+						if x := <-results; x.c != nil {
+							_ = x.c.Close()
+						}
+					}
+				}(inflight)
+				return r.c, nil
+			}
+			errs = append(errs, r.err)
+			if next < len(cands) {
+				if !timer.Stop() {
+					select {
+					case <-timer.C:
+					default:
+					}
+				}
+				timer.Reset(0)
+			}
+		}
 	}
 	return nil, fmt.Errorf("warp api: no reachable address: %w", errors.Join(errs...))
 }
@@ -309,4 +381,14 @@ func (a *API) SetLicense(ctx context.Context, id, token, license string) error {
 // Unregister deletes the device.
 func (a *API) Unregister(ctx context.Context, id, token string) error {
 	return a.do(ctx, http.MethodDelete, "/reg/"+id, token, nil, nil)
+}
+
+func boolCmp(a, b bool) int {
+	switch {
+	case a == b:
+		return 0
+	case a:
+		return 1
+	}
+	return -1
 }

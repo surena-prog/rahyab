@@ -20,6 +20,7 @@ import (
 	"github.com/rahyab/rahyab-core/routing"
 	"github.com/rahyab/rahyab-core/strategy"
 	"github.com/rahyab/rahyab-core/tunnel"
+	"github.com/rahyab/rahyab-core/warp"
 )
 
 // ConnectOptions configures Connect.
@@ -157,67 +158,154 @@ func (ss *Session) setState(state, detail string) {
 	ss.o.OnState(state, detail)
 }
 
-// connectFirst tries candidates in order until one works.
+// connectFirst brings up the first working candidate. A strategy the user
+// pinned is tried on its own first; the rest (or all, in auto mode) race.
 func (ss *Session) connectFirst(ctx context.Context, cands []*strategy.Strategy) error {
+	if len(cands) == 0 {
+		return errors.New("engine: no runnable strategy")
+	}
 	var errs []error
-	for _, s := range cands {
-		if ctx.Err() != nil {
-			return ctx.Err()
+	pinned := ss.o.Strategy != "" && ss.o.Strategy != "auto"
+	if pinned || !ss.o.AutoFailover {
+		err := ss.bring(ctx, cands[0], nil)
+		if err == nil {
+			return nil
 		}
-		err := ss.bring(ctx, s)
+		errs = append(errs, fmt.Errorf("%s: %w", cands[0].ID, err))
+		if !ss.o.AutoFailover {
+			return fmt.Errorf("engine: %w", errors.Join(errs...))
+		}
+		cands = cands[1:]
+	}
+	if err := ss.connectAny(ctx, cands); err != nil {
+		errs = append(errs, err)
+		return fmt.Errorf("engine: no strategy connected: %w", errors.Join(errs...))
+	}
+	return nil
+}
+
+// connectAny races the raceable candidates, then tries root-engine
+// strategies one by one.
+func (ss *Session) connectAny(ctx context.Context, cands []*strategy.Strategy) error {
+	e := ss.e
+	var errs []error
+	// Register each needed transport once, before racing.
+	failed := map[warp.Transport]bool{}
+	for _, s := range cands {
+		if _, done := failed[s.Transport]; done {
+			continue
+		}
+		err := e.EnsureAccount(ctx, s.Transport)
+		failed[s.Transport] = err != nil
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", s.Transport, err))
+			if ctx.Err() != nil {
+				return errors.Join(errs...)
+			}
+		}
+	}
+	var racers, serial []*strategy.Strategy
+	for _, s := range cands {
+		switch {
+		case failed[s.Transport]:
+		case raceable(s):
+			racers = append(racers, s)
+		default:
+			serial = append(serial, s)
+		}
+	}
+	racers = diversify(racers)
+	timeout := ss.timeout()
+	for len(racers) > 0 {
+		p, rerrs := ss.race(ctx, racers, timeout)
+		errs = append(errs, rerrs...)
+		if p == nil {
+			break
+		}
+		err := ss.bring(ctx, p.s, p)
+		if err == nil {
+			return nil
+		}
+		// Handshake worked but the link did not (e.g. trace check): drop
+		// the winner and race the rest again.
+		errs = append(errs, fmt.Errorf("%s: %w", p.s.ID, err))
+		racers = slices.DeleteFunc(racers, func(s *strategy.Strategy) bool { return s == p.s })
+		if ctx.Err() != nil {
+			return errors.Join(errs...)
+		}
+	}
+	for _, s := range serial {
+		if ctx.Err() != nil {
+			break
+		}
+		err := ss.bring(ctx, s, nil)
 		if err == nil {
 			return nil
 		}
 		errs = append(errs, fmt.Errorf("%s: %w", s.ID, err))
-		if !ss.o.AutoFailover {
-			break
-		}
 	}
-	return fmt.Errorf("engine: no strategy connected: %w", errors.Join(errs...))
+	if len(errs) == 0 {
+		errs = append(errs, errors.New("no candidates"))
+	}
+	return errors.Join(errs...)
 }
 
-// bring starts strategy s and replaces the current link on success.
-func (ss *Session) bring(ctx context.Context, s *strategy.Strategy) error {
+func (ss *Session) timeout() time.Duration {
+	if ss.o.Timeout > 0 {
+		return ss.o.Timeout
+	}
+	return 15 * time.Second
+}
+
+// bring starts strategy s (using the handshake already done by the race
+// when pre is set) and replaces the current link on success.
+func (ss *Session) bring(ctx context.Context, s *strategy.Strategy, pre *prepared) error {
 	e := ss.e
 	ss.tried[s.ID] = true
 	ss.setState("connecting", s.ID)
-	if err := e.EnsureAccount(ctx, s.Transport); err != nil {
+	fail := func(err error) error {
+		if pre != nil {
+			pre.discard()
+		}
 		return err
+	}
+	if err := e.EnsureAccount(ctx, s.Transport); err != nil {
+		return fail(err)
 	}
 	addrs, err := e.addrsFor(s.Transport)
 	if err != nil {
-		return err
+		return fail(err)
 	}
 	ep := e.endpointFor(s)
+	opts := upOptions{
+		reconnect: true, timeout: ss.timeout(),
+		onState: func(st tunnel.State, detail string, err error) {
+			if st == tunnel.StateReconnecting {
+				ss.setState("reconnecting", fmt.Sprintf("%s %v", s.ID, err))
+			}
+		},
+	}
+	if pre != nil {
+		ep, opts.first, opts.firstCancel = pre.endpoint, pre.masque, pre.cancel
+	}
 	var dev tun.Device
 	var tnet *netstack.Net
 	if ss.shared != nil {
 		if ss.addrs == nil {
 			ss.addrs = addrs
 		} else if !slices.Equal(ss.addrs, addrs) {
-			return errors.New("interface addresses differ from the configured TUN (needs VPN restart)")
+			return fail(errors.New("interface addresses differ from the configured TUN (needs VPN restart)"))
 		}
 		dev = ss.shared.Handle()
 	} else {
 		dev, tnet, err = tunnel.NewNetstack(addrs, tunnel.DefaultDNS, 1280)
 		if err != nil {
-			return err
+			return fail(err)
 		}
 	}
-	timeout := ss.o.Timeout
-	if timeout == 0 {
-		timeout = 15 * time.Second
-	}
-	actx, cancel := context.WithTimeout(ctx, timeout)
+	actx, cancel := context.WithTimeout(ctx, ss.timeout())
 	defer cancel()
-	l, err := e.up(ss.ctx, s, ep, dev, upOptions{
-		reconnect: true, timeout: timeout,
-		onState: func(st tunnel.State, detail string, err error) {
-			if st == tunnel.StateReconnecting {
-				ss.setState("reconnecting", fmt.Sprintf("%s %v", s.ID, err))
-			}
-		},
-	})
+	l, err := e.up(ss.ctx, s, ep, dev, opts) // up owns pre's session from here on
 	if err != nil {
 		e.store.Failure(e.network(), s.ID, err)
 		return err
@@ -282,8 +370,8 @@ func (ss *Session) monitor() {
 	}
 }
 
-// failover tries the remaining candidates (untried first), then the
-// failing one again.
+// failover moves to another candidate: untried ones first, then the ones
+// tried before, then the failing one again.
 func (ss *Session) failover(failing string) bool {
 	cands := ss.e.candidates(strategy.Filter{Transports: ss.o.Transports})
 	var order []*strategy.Strategy
@@ -300,15 +388,10 @@ func (ss *Session) failover(failing string) bool {
 	if s := ss.e.byID(failing); s != nil {
 		order = append(order, s)
 	}
-	for _, s := range order {
-		if ss.ctx.Err() != nil {
-			return false
-		}
-		if err := ss.bring(ss.ctx, s); err == nil {
-			return true
-		}
+	if ss.ctx.Err() != nil {
+		return false
 	}
-	return false
+	return ss.connectAny(ss.ctx, order) == nil
 }
 
 func (ss *Session) finish(err error) {
@@ -389,8 +472,11 @@ func (ss *Session) Status() Status {
 	if l != nil {
 		st.Strategy, st.Transport, st.Endpoint = l.strategy.ID, string(l.strategy.Transport), l.endpoint.String()
 		st.Since = l.started.Unix()
-		if l.masque != nil {
+		switch {
+		case l.masque != nil:
 			st.RX, st.TX = l.masque.Stats()
+		case l.wg != nil:
+			st.RX, st.TX = l.wg.Stats()
 		}
 	}
 	return st
