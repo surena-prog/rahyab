@@ -6,6 +6,7 @@ replace github.com/rahyab/rahyab-core => ../
 
 require (
 	github.com/Microsoft/go-winio v0.6.4
+	github.com/godbus/dbus/v5 v5.2.2
 	github.com/rahyab/rahyab-core v0.0.0
 	github.com/tc-hib/winres v0.3.1
 	github.com/wailsapp/wails/v3 v3.1.0
@@ -21,7 +22,6 @@ require (
 	github.com/dunglas/httpsfv v1.0.2 // indirect
 	github.com/ebitengine/purego v0.11.1 // indirect
 	github.com/go-ole/go-ole v1.3.0 // indirect
-	github.com/godbus/dbus/v5 v5.2.2 // indirect
 	github.com/google/btree v1.1.2 // indirect
 	github.com/nfnt/resize v0.0.0-20180221191011-83c6a9932646 // indirect
 	github.com/quic-go/qpack v0.6.0 // indirect

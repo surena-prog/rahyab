@@ -262,7 +262,7 @@ core.startTUN(pfd.detachFd().toLong(), "auto", "masque-h3,masque-h2")
 - در `NEPacketTunnelProvider`: fd رابط utun را پیدا کنید (روش متداول: جستجوی fd با `getsockopt(UTUN_OPT_IFNAME)`) و به `StartTUN` بدهید. سوکت‌های Network Extension خودبه‌خود از تونل مستثنا هستند (`Protector = nil`).
 - محدودیت حافظهٔ ۵۰ مگابایتی Extension: حالت TUN را ترجیح دهید (netstack در مسیر داده نیست).
 
-### Windows / Linux دسکتاپ
+### Windows / Linux / macOS دسکتاپ (کتابخانه)
 - `cbridge` → `rahyab.dll`/`librahyab.so` با رابط JSON:
 ```c
 char* r = RahyabInvoke("{\"method\":\"init\",\"params\":{\"data_dir\":\"C:/Users/u/AppData/Roaming/Rahyab\",\"network_id\":\"home\"}}");
@@ -274,6 +274,22 @@ r = RahyabInvoke("{\"method\":\"start_socks\",\"params\":{\"addr\":\"127.0.0.1:1
 
 گزینه‌های `init` (و `Mobile.newCoreWithOptions`): `data_dir, network_id, custom, zapret_dir, no_raw, interface, device_name, update_keys[], update_urls[], clamp_mss, split ("none"|"ir"|"custom"), rules`.
 - حالت TUN دسکتاپ: `tunnel.CreateTUN` (Windows: wintun.dll + ادمین) و پیکربندی آدرس/مسیر توسط front-end؛ سوکت‌های تونل را با `Interface` به کارت شبکهٔ فیزیکی bind کنید.
+
+### اپ دسکتاپ (`desktop/`، Wails v3)
+
+یک ماژول Go جدا (`desktop/go.mod` با `replace ../`) که هسته را مستقیم (بدون DLL) از راه `mobile.Core` صدا می‌زند؛ رابط Svelte 5 در exe جاسازی می‌شود. لایه‌های وابسته به سیستم‌عامل همه در `desktop/internal/` و پشت یک API یکسان‌اند:
+
+| بسته | Windows | Linux | macOS |
+|---|---|---|---|
+| `sysproxy` (PAC روی `127.0.0.1`، ذخیره و بازگردانی دقیق، حتی پس از کرش) | WinINET (HKCU) | GNOME `gsettings` + KDE `kioslaverc` | `networksetup` برای همهٔ سرویس‌های فعال |
+| `autostart` | کلید Run در HKCU | `~/.config/autostart/rahyab.desktop` (برای AppImage مسیر خود فایل AppImage) | LaunchAgent |
+| `netid` (شناسهٔ شبکه + کارت مسیر پیش‌فرض) | جدول مسیر IP Helper | `/proc/net/route` + MAC روتر از `/proc/net/arp` | `route -n get default` |
+| `helperctl` + `cmd/rahyab-tun` (حالت TUN) | Scheduled Task با SYSTEM، wintun، named pipe | `CAP_NET_ADMIN` روی فایل، fd از راه `SCM_RIGHTS` | مرحلهٔ بعد |
+| `rivals` (تشخیص ابزار ناسازگار) | فهرست پروسه‌ها | `/proc` | — |
+
+`Settings.Services` در `sysproxy` تنظیمات هر هدف را جدا نگه می‌دارد (هر سرویس شبکهٔ macOS، یا GNOME و KDE کنار هم) و مقدار خام هر سیستم (`Raw`، مثلاً حالت `manual` در GNOME یا `ProxyType=4` در KDE) هم ذخیره می‌شود تا بازگردانی دقیقاً همان چیزی باشد که بود.
+
+**TUN در لینوکس:** helper در زمان اتصال توسط خود برنامه (به‌عنوان همان کاربر) اجرا می‌شود؛ قابلیت فایل `cap_net_admin=ep` به آن اجازهٔ ساخت آداپتور را می‌دهد و همین قابلیت به‌صورت ambient به `ip` و `resolvectl` منتقل می‌شود (systemd-resolved برای فرستندهٔ دارای `CAP_NET_ADMIN` سراغ polkit نمی‌رود). پروتکل همان `tunproto` ویندوز است (یک خط JSON پیکربندی، یک خط پاسخ) ولی به‌جای رله‌کردن بسته‌ها، fd آداپتور فرستاده می‌شود و برنامه آن را با `tunnel.TUNFromFD` (همان مسیر اندروید) باز می‌کند.
 
 ---
 

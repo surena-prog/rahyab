@@ -12,3 +12,14 @@ func TestHash(t *testing.T) {
 	}
 	_, _ = Current("Rahyab")
 }
+
+func TestCurrentLinuxOrDarwin(t *testing.T) {
+	n, err := Current()
+	if err != nil {
+		t.Skip(err)
+	}
+	if n.ID == "" || n.Interface == "" {
+		t.Fatalf("%+v", n)
+	}
+	t.Logf("%+v", n)
+}

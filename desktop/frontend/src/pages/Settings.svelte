@@ -103,7 +103,7 @@
     <span class="icon-wrap"><Icon name="shield" /></span>
     <div class="text">
       <div>{t("tun_helper")}</div>
-      <div class="caption">{app.info?.tunSupported ? (app.info?.helperInstalled ? t("tun_helper_on") : t("helper_body")) : t("helper_missing")}</div>
+      <div class="caption">{app.info?.tunSupported ? (app.info?.helperInstalled ? t("tun_helper_on") : t("helper_body")) : (app.info?.os === "darwin" ? t("tun_soon") : t("helper_missing"))}</div>
     </div>
     {#if app.info?.tunSupported}
       {#if app.info?.helperInstalled}

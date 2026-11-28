@@ -136,6 +136,13 @@ func main() {
 			DisableQuitOnLastWindowClosed: true,
 			WebviewUserDataPath:           webviewDir(),
 		},
+		Linux: application.LinuxOptions{
+			DisableQuitOnLastWindowClosed: true,
+			ProgramName:                   "rahyab", // matches rahyab.desktop (icon, window grouping)
+		},
+		Mac: application.MacOptions{
+			ApplicationShouldTerminateAfterLastWindowClosed: false,
+		},
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID: instanceID,
 			OnSecondInstanceLaunch: func(d application.SecondInstanceData) {
@@ -175,6 +182,11 @@ func main() {
 	window.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		e.Cancel()
 		window.Hide()
+	})
+
+	// macOS: clicking the Dock icon brings the hidden window back.
+	app.Event.OnApplicationEvent(events.Mac.ApplicationShouldHandleReopen, func(*application.ApplicationEvent) {
+		showWindow()
 	})
 
 	// ---- tray ----

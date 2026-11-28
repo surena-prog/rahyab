@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 The Rahyab Authors
 
-// Package sysproxy points the per-user system proxy (WinINET) at Rahyab's PAC
-// and puts it back exactly as it was.
+// Package sysproxy points the per-user system proxy at Rahyab's PAC and puts
+// it back exactly as it was: WinINET on Windows, GNOME (gsettings) and KDE
+// (kioslaverc) on Linux, every network service (networksetup) on macOS.
 //
 // Before changing anything the current settings are saved to a file. Restore
 // runs on disconnect, on quit, on logoff and — if Rahyab crashed — on the next
 // start. Restore only writes the old values back if the PAC is still ours, so
 // a change the user made meanwhile is never overwritten. Even without a
 // restore, a dead Rahyab means an unreachable PAC, which Windows treats as
-// "connect directly".
+// "connect directly" (Windows, GNOME, KDE and macOS all fall back that way).
 package sysproxy
 
 import (
@@ -26,7 +27,34 @@ type Settings struct {
 	ProxyServer   string `json:"proxy_server,omitempty"`
 	ProxyBypass   string `json:"proxy_bypass,omitempty"`
 	AutoConfigURL string `json:"auto_config_url,omitempty"`
+	// Raw is the platform's own mode value (GNOME "manual", KDE "4"...),
+	// kept so that restoring writes back exactly what was there.
+	Raw string `json:"raw,omitempty"`
+	// Services holds per-target settings where one machine has several
+	// (macOS network services, GNOME and KDE side by side). The top-level
+	// fields then summarise them. Set without Services applies the
+	// top-level fields to every target.
+	Services map[string]Settings `json:"services,omitempty"`
 }
+
+// summarize fills the top-level fields from the targets: the first one
+// using a PAC, else the first one.
+func summarize(svcs map[string]Settings, order []string) Settings {
+	out := Settings{Services: svcs}
+	for i, k := range order {
+		v := svcs[k]
+		if i == 0 || v.Flags&TypeAutoURL != 0 {
+			out.Flags, out.AutoConfigURL = v.Flags, v.AutoConfigURL
+			if v.Flags&TypeAutoURL != 0 {
+				break
+			}
+		}
+	}
+	return out
+}
+
+// runner runs a command and returns its standard output (replaced in tests).
+type runner func(name string, args ...string) (string, error)
 
 // WinINET PROXY_TYPE_* flags.
 const (

@@ -99,7 +99,7 @@
   {/if}
   {#if needHelper}
     <InfoBar kind="info" title={t("helper_title")}>
-      {app.info?.tunSupported ? t("helper_body") : t("helper_missing")}
+      {app.info?.tunSupported ? t("helper_body") : (app.info?.os === "darwin" ? t("tun_soon") : t("helper_missing"))}
       {#snippet actions()}
         {#if app.info?.tunSupported}
           <button class="btn accent" onclick={install} disabled={installing}>

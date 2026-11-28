@@ -45,6 +45,7 @@ export interface Info {
   catalogVersion: number;
   dataDir: string;
   tunSupported: boolean;
+  os: string;
   helperInstalled: boolean;
   proxySupported: boolean;
   network: string;

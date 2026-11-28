@@ -90,6 +90,31 @@ cd desktop/frontend && npm ci && npm run dev    # پیش‌نمایش رابط �
 desktop/packaging/windows/build.sh 0.2.0 amd64 arm64   # روی لینوکس: exe، نصب‌کنندهٔ NSIS و نسخهٔ portable در dist/windows
 ```
 
+## اپ Linux
+
+همان کد `desktop/` با WebKitGTK (‏`-tags gtk3`؛ Ubuntu 22.04+، Debian 12+، Fedora 37+). خروجی‌ها: بستهٔ **deb**، **AppImage** (WebKitGTK سیستم را استفاده می‌کند و آن را با خود نمی‌آورد) و **tar.gz**؛ برای amd64 و arm64.
+
+- **پروکسی سیستم (پیش‌فرض، بدون رمز):** تنظیمات پروکسی GNOME (و میزکارهای مبتنی بر آن مثل Cinnamon و Budgie، از راه `gsettings`) و KDE Plasma (‏`kioslaverc`) روی PAC رهیاب گذاشته می‌شود و مثل ویندوز بعد از قطع، خروج یا کرش دقیقاً برمی‌گردد؛ اگر کاربر در این فاصله تنظیمات را عوض کرده باشد، دست نمی‌خورد.
+- **تونل کامل (TUN):** فقط **یک بار** رمز با پنجرهٔ `pkexec` پرسیده می‌شود. helper کوچک (`rahyab-tun`، استاتیک) در `/usr/local/lib/rahyab/` با مالک root، قابل اجرا فقط برای گروه همان کاربر و تنها با قابلیت `CAP_NET_ADMIN` نصب می‌شود (بدون setuid و بدون root دائمی). هنگام اتصال، helper آداپتور `rahyab0`، آدرس‌ها، مسیرها (با `ip -batch`) و DNS (با systemd-resolved) را تنظیم می‌کند و **خودِ file descriptor آداپتور** را از راه یک unix socket به برنامه می‌دهد؛ پس هیچ بسته‌ای از helper رد نمی‌شود و GSO کرنل هم فعال می‌ماند. با بسته‌شدن برنامه (حتی کرش)، helper DNS را برمی‌گرداند و آداپتور حذف می‌شود. سوکت‌های خود هسته با `SO_BINDTODEVICE` به کارت شبکهٔ فیزیکی بسته می‌شوند (کرنل ۵.۷+). helper فقط ابزارهای سیستمی را از مسیرهای متعلق به root اجرا می‌کند و `$PATH` را نادیده می‌گیرد. حذف بستهٔ deb، نسخهٔ نصب‌شدهٔ helper را هم پاک می‌کند.
+- اگر systemd-resolved نباشد، هشدار در گزارش برنامه نمایش داده می‌شود (DNS را دستی روی 1.1.1.1 بگذارید).
+- در این سندباکس آزموده شد: نصب helper، ساخت TUN توسط کاربر عادی، و اتصال واقعی WARP از راه TUN هم با MASQUE H3 و هم WireGuard (`warp=on`).
+
+```bash
+sudo apt install libgtk-3-dev libwebkit2gtk-4.1-dev   # یک بار
+desktop/packaging/linux/build.sh 0.2.0                 # dist/linux: ‎.deb، ‎.AppImage، ‎.tar.gz (معماری همین دستگاه)
+```
+
+## اپ macOS
+
+همان کد با WebKit سیستم؛ یک فایل **universal** (‏Apple Silicon و Intel) به‌صورت DMG و zip، macOS 12 به بالا. فعلاً **حالت پروکسی سیستم** (همهٔ سرویس‌های شبکهٔ فعال با `networksetup`، با همان ذخیره و بازگردانی) و اجرای خودکار هنگام ورود (LaunchAgent) پشتیبانی می‌شود؛ حالت TUN در مرحلهٔ بعد. برنامه امضای Apple ندارد (فقط ad-hoc): بار اول روی آن راست‌کلیک و Open را بزنید یا:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/Rahyab.app
+desktop/packaging/macos/build.sh 0.2.0     # فقط روی macOS (Xcode CLT): dist/macos
+```
+
+کد macOS روی لینوکس هم بدون cgo (با backend ‏purego در Wails) بررسی می‌شود: `GOOS=darwin CGO_ENABLED=0 go vet -tags production,purego ./...`.
+
 ## آزمایشگاه سانسور
 
 [`scripts/censor-lab.sh`](scripts/censor-lab.sh) بدون روت (با user namespace) یک کلاینت، یک «دستگاه DPI» و یک سرور را در namespaceهای جدا می‌سازد و همهٔ روش‌های کاتالوگ را در برابر چند مدل فیلترینگ امتحان می‌کند: تطبیق SNI در هر بسته، همان با تزریق RST، بازسازی جریان TCP و خواندن اولین رکورد TLS، و دسته‌بندی جریان UDP با اولین بسته (QUIC با SNI رمزگشایی‌شده و دست‌دهی WireGuard). فاصلهٔ سرور هم شبیه‌سازی می‌شود تا بسته‌های TTL پایین به سرور نرسند. CI هم بررسی می‌کند که روش‌های کلیدی همچنان عبور کنند و هم اینکه اتصال بدون روش واقعاً مسدود شود. جدول نتیجه در خلاصهٔ اجرای CI می‌آید.

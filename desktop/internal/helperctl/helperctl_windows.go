@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"golang.zx2c4.com/wireguard/tun"
 	"net"
 	"os"
 	"os/exec"
@@ -83,7 +84,7 @@ func runElevated(verb, sid string) error {
 
 // Open starts the helper, sends cfg and returns the packet device. Closing
 // the device makes the helper remove the adapter and exit.
-func Open(ctx context.Context, sid string, cfg tunproto.Config) (*tunproto.Device, error) {
+func Open(ctx context.Context, sid string, cfg tunproto.Config) (tun.Device, error) {
 	if !tunproto.ValidSID(sid) {
 		return nil, errors.New("invalid user SID")
 	}

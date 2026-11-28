@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Rahyab
+Name[fa]=رهیاب
+GenericName=WARP VPN
+GenericName[fa]=وی‌پی‌ان WARP
+Comment=Cloudflare WARP with anti-censorship techniques
+Comment[fa]=Cloudflare WARP با روش‌های عبور از سانسور
+Exec=rahyab
+Icon=rahyab
+Terminal=false
+Categories=Network;
+Keywords=vpn;warp;proxy;cloudflare;
+StartupWMClass=rahyab

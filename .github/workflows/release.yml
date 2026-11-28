@@ -228,10 +228,77 @@ jobs:
           path: dist/windows/*
           retention-days: 7
 
+  linux:
+    name: Linux app (${{ matrix.arch }})
+    needs: version
+    strategy:
+      fail-fast: false   # an arm64 runner problem must not cancel amd64
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-22.04
+          - arch: arm64
+            runner: ubuntu-22.04-arm   # GitHub's Arm runner (public repositories)
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: desktop/go.mod
+          cache-dependency-path: desktop/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: desktop/frontend/package-lock.json
+      - name: Build
+        env:
+          UPDATE_KEYS: ${{ vars.RAHYAB_UPDATE_KEYS }}
+          UPDATE_URLS: ${{ vars.RAHYAB_UPDATE_URLS }}
+          SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libgtk-3-dev libwebkit2gtk-4.1-dev > /dev/null
+          bash desktop/packaging/linux/build.sh "${{ needs.version.outputs.name }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-${{ matrix.arch }}
+          path: dist/linux/*
+          retention-days: 7
+
+  macos:
+    name: macOS app (universal, unsigned)
+    needs: version
+    runs-on: macos-14
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: desktop/go.mod
+          cache-dependency-path: desktop/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: desktop/frontend/package-lock.json
+      - name: Build
+        env:
+          UPDATE_KEYS: ${{ vars.RAHYAB_UPDATE_KEYS }}
+          UPDATE_URLS: ${{ vars.RAHYAB_UPDATE_URLS }}
+          SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: bash desktop/packaging/macos/build.sh "${{ needs.version.outputs.name }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: dist/macos/*
+          retention-days: 7
+
   publish:
     name: Publish GitHub Release
-    needs: [version, core, android, apple, windows]
-    if: ${{ always() && github.ref_type == 'tag' && needs.core.result == 'success' && needs.android.result == 'success' && needs.windows.result == 'success' }}
+    needs: [version, core, android, apple, windows, linux, macos]
+    # apple (xcframework), macos and linux-arm64 are best effort; the rest must pass.
+    if: ${{ always() && github.ref_type == 'tag' && needs.core.result == 'success' && needs.android.result == 'success' && needs.windows.result == 'success' && needs.linux.result != 'cancelled' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write

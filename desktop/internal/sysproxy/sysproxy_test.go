@@ -5,6 +5,7 @@ package sysproxy
 
 import (
 	"path/filepath"
+	"reflect"
 	"testing"
 )
 
@@ -31,7 +32,7 @@ func TestApplyRestore(t *testing.T) {
 	if err := m.Restore(); err != nil {
 		t.Fatal(err)
 	}
-	if f.s != user || m.Pending() {
+	if !reflect.DeepEqual(f.s, user) || m.Pending() {
 		t.Fatalf("not restored: %+v", f.s)
 	}
 	if err := m.Restore(); err != nil { // idempotent
@@ -50,7 +51,7 @@ func TestCrashThenApply(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = m2.Restore()
-	if f.s != user {
+	if !reflect.DeepEqual(f.s, user) {
 		t.Fatalf("lost user settings: %+v", f.s)
 	}
 }
@@ -65,7 +66,7 @@ func TestUserChangedMeanwhile(t *testing.T) {
 	if err := m.Restore(); err != nil {
 		t.Fatal(err)
 	}
-	if f.s != mine || m.Pending() {
+	if !reflect.DeepEqual(f.s, mine) || m.Pending() {
 		t.Fatalf("%+v", f.s)
 	}
 }

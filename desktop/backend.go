@@ -8,8 +8,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"golang.zx2c4.com/wireguard/tun"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -115,6 +117,7 @@ type Info struct {
 	CoreVersion     string `json:"coreVersion"`
 	CatalogVersion  int64  `json:"catalogVersion"`
 	DataDir         string `json:"dataDir"`
+	OS              string `json:"os"` // runtime.GOOS
 	TUNSupported    bool   `json:"tunSupported"`
 	HelperInstalled bool   `json:"helperInstalled"`
 	ProxySupported  bool   `json:"proxySupported"`
@@ -135,7 +138,7 @@ type Backend struct {
 	state    State
 	cancel   context.CancelFunc // in-flight connect
 	proxy    *httpproxy.Server
-	dev      *tunproto.Device
+	dev      tun.Device
 	sys      *sysproxy.Manager
 	network  netid.Network
 	monitor  chan struct{}
@@ -384,6 +387,7 @@ func (b *Backend) GetInfo() Info {
 		CoreVersion:     core.Version(),
 		CatalogVersion:  core.CatalogVersion(),
 		DataDir:         b.dataDir,
+		OS:              runtime.GOOS,
 		TUNSupported:    herr == nil,
 		HelperInstalled: sid != "" && helperctl.Installed(sid),
 		ProxySupported:  b.sys.Supported(),
@@ -662,6 +666,11 @@ func (b *Backend) connectTUN(ctx context.Context, core *mobile.Core, s Settings,
 	dev, err := helperctl.Open(ctx, sid, cfg)
 	if err != nil {
 		return err
+	}
+	if w, ok := dev.(interface{ Warnings() []string }); ok {
+		for _, m := range w.Warnings() {
+			b.logf("TUN helper: %s", m)
+		}
 	}
 	b.mu.Lock()
 	b.dev = dev

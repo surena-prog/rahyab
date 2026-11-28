@@ -4,8 +4,8 @@
 
 | Workflow | کی اجرا می‌شود | چه می‌کند |
 |---|---|---|
-| `ci.yml` | push به `main` و هر Pull Request | `gofmt` و vet برای چهار سکو، تست، تست race، ساخت CLI؛ سپس aar، APK دیباگ arm64 و lint؛ آزمایشگاه سانسور (جدول در Summary)؛ اپ ویندوز: بررسی رابط، vet و تست، نصب‌کننده و نسخهٔ portable (Artifact) و تست روی windows-latest. APK دیباگ و گزارش lint تا ۱۴ روز در بخش Artifacts می‌مانند. |
-| `release.yml` | push تگ `v*` | CLI برای linux/windows/darwin، `librahyab.so`، `rahyab.dll`، aar، APK برای هر معماری به‌همراه APK جامع، AAB (اگر امضا تنظیم شده باشد)، نصب‌کننده و نسخهٔ portable ویندوز برای amd64 و arm64، xcframework (آزمایشی) و `SHA256SUMS.txt`. همه در یک GitHub Release منتشر می‌شوند. |
+| `ci.yml` | push به `main` و هر Pull Request | `gofmt` و vet برای چهار سکو، تست، تست race، ساخت CLI؛ سپس aar، APK دیباگ arm64 و lint؛ آزمایشگاه سانسور (جدول در Summary)؛ اپ ویندوز: بررسی رابط، vet و تست، نصب‌کننده و نسخهٔ portable (Artifact) و تست روی windows-latest؛ vet کد macOS بدون cgo؛ اپ لینوکس روی Ubuntu 22.04 (deb، AppImage، tar.gz) و اپ macOS روی macos-14 (DMG). fuzz کوتاه همهٔ پارسرها (`make fuzz`). APK دیباگ و گزارش lint تا ۱۴ روز در بخش Artifacts می‌مانند. |
+| `release.yml` | push تگ `v*` | CLI برای linux/windows/darwin، `librahyab.so`، `rahyab.dll`، aar، APK برای هر معماری به‌همراه APK جامع، AAB (اگر امضا تنظیم شده باشد)، نصب‌کننده و نسخهٔ portable ویندوز برای amd64 و arm64، deb/AppImage/tar.gz لینوکس برای amd64 و arm64، DMG/zip جامع macOS، xcframework (آزمایشی) و `SHA256SUMS.txt`. همه در یک GitHub Release منتشر می‌شوند. |
 | `release.yml` (دستی) | Actions ← Release ← Run workflow | همان ساخت، بدون انتشار. خروجی‌ها در Artifacts می‌مانند. |
 
 ## انتشار یک نسخه
@@ -57,6 +57,8 @@ cd android && ./gradlew assembleDebug      # نیاز: JDK 17، Android SDK 36،
 ## نکته‌ها
 
 - اپ ویندوز کاملاً روی لینوکس ساخته می‌شود (`desktop/packaging/windows/build.sh`): Go بدون cgo، منابع exe با `desktop/cmd/mksyso` و نصب‌کننده با NSIS. `wintun.dll` با هش ثابت دانلود و بررسی می‌شود. exeها هنوز امضای Authenticode ندارند، پس SmartScreen در اولین اجرا هشدار می‌دهد.
+- اپ لینوکس روی **Ubuntu 22.04** ساخته می‌شود تا روی توزیع‌های قدیمی‌تر هم (glibc 2.35 به بالا) اجرا شود؛ نسخهٔ arm64 روی runner ‏`ubuntu-22.04-arm` گیت‌هاب ساخته می‌شود که برای مخزن‌های عمومی رایگان است (اگر مخزن خصوصی است و این runner ندارید، آن ردیف matrix را از `release.yml` بردارید). نسخهٔ deb به‌شکل `0.2.0~beta.1` نوشته می‌شود تا ترتیب نسخه‌ها در apt درست باشد.
+- اپ macOS روی **macos-14** با cgo برای arm64 و amd64 ساخته و با `lipo` یکی می‌شود؛ فقط امضای ad-hoc دارد (بدون Developer ID و notarization)، پس Gatekeeper بار اول هشدار می‌دهد. شکست ساخت macOS یا لینوکس arm64 جلوی انتشار را نمی‌گیرد.
 
 - نسخهٔ gomobile همان نسخه‌ای است که در `go.mod` ثبت شده (`internal/tools/tools.go`). برای ارتقا: `go get golang.org/x/mobile@latest && go mod tidy`.
 - Dependabot هر هفته برای Go و Gradle و هر ماه برای Actions، Pull Request به‌روزرسانی باز می‌کند. ارتقای اصلی AGP (نسخهٔ 9) عمداً کنار گذاشته شده چون به Gradle 9 و مهاجرت نیاز دارد.

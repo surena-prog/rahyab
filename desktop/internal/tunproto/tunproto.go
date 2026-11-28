@@ -2,7 +2,13 @@
 // Copyright (C) 2026 The Rahyab Authors
 
 // Package tunproto is the wire protocol between the desktop app (unprivileged,
-// runs the engine) and rahyab-tun.exe (elevated, owns the wintun adapter).
+// runs the engine) and rahyab-tun (privileged, owns the TUN adapter).
+//
+// Windows: rahyab-tun.exe runs as SYSTEM and relays packets over a pipe (as
+// described below). Linux: rahyab-tun runs as the user with only
+// CAP_NET_ADMIN, exchanges the same Config/Reply lines over stdin/stdout and
+// hands the TUN file descriptor itself to the app, so no packets are
+// relayed.
 //
 // The app connects to the helper's named pipe and sends one JSON Config line;
 // the helper answers with one JSON Reply line. After that both directions
@@ -36,6 +42,8 @@ type Reply struct {
 	Error   string `json:"error,omitempty"`
 	Name    string `json:"name,omitempty"`    // adapter name
 	Version string `json:"version,omitempty"` // helper version
+	// Warnings are non-fatal problems (e.g. DNS could not be set).
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 // MaxRoutes bounds the work an app can ask of the helper.
