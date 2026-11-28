@@ -14,6 +14,7 @@ import (
 	"github.com/rahyab/rahyab-core/probe"
 	"github.com/rahyab/rahyab-core/strategy"
 	"github.com/rahyab/rahyab-core/tunnel"
+	"github.com/rahyab/rahyab-core/warp"
 )
 
 // TestResult is the outcome of testing one strategy.
@@ -101,7 +102,19 @@ func (e *Engine) TestStrategy(ctx context.Context, s *strategy.Strategy, ep neti
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	l, err := e.up(ctx, s, ep, dev, upOptions{timeout: timeout})
+	o := upOptions{timeout: timeout}
+	if s.Transport == warp.WireGuard && s.Raw == "" {
+		// Find a flow the edge answers first (see probePair); without it
+		// a test fails on a silent server about a third of the time.
+		if pr := probePair(ctx, e.cfg.Dialer, e.Account().WireGuard, ep, s.UDP, min(timeout/3, 4*time.Second)); pr.Err == nil {
+			o.wgPort, o.wgRTT = pr.LocalPort, pr.RTT
+		} else if ctx.Err() != nil {
+			_ = dev.Close()
+			r.Error = pr.Err.Error()
+			return r
+		}
+	}
+	l, err := e.up(ctx, s, ep, dev, o)
 	if err != nil {
 		r.Error = err.Error()
 		return r

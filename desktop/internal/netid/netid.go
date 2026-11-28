@@ -9,6 +9,7 @@ package netid
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 )
 
 // Network describes the default route.
@@ -30,4 +31,13 @@ func Hash(parts ...string) string {
 
 // Current returns the network behind the default route, ignoring interfaces
 // whose name is in skip (our own TUN adapter).
-func Current(skip ...string) (Network, error) { return current(skip) }
+// A failing OS API (missing on old builds or under Wine) is an error, never
+// a crash of the app.
+func Current(skip ...string) (n Network, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			n, err = Network{}, fmt.Errorf("netid: %v", r)
+		}
+	}()
+	return current(skip)
+}

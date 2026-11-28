@@ -159,6 +159,7 @@ func main() {
 	})
 	quit = app.Quit
 	backend.emit = func(name string, data any) { app.Event.Emit(name, data) }
+	backend.openPath = func(p string) error { return app.Env.OpenFileManager(p, true) }
 
 	window = app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:             "main",

@@ -154,6 +154,12 @@ jobs:
           go vet -tags production ./...
           go test -count=1 ./internal/... ./cmd/...
           go build -tags production -o rahyab.exe .
+      - name: live connect (proxy mode, real WinINET, real WARP)
+        working-directory: desktop
+        shell: bash
+        env:
+          RAHYAB_LIVE: "1"
+        run: go test -count=1 -tags production -run TestBackendLive -v .
 
   desktop-linux:
     name: Linux app — deb, AppImage, tar.gz

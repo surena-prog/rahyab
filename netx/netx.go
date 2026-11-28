@@ -13,6 +13,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"strconv"
 	"syscall"
 	"time"
 )
@@ -76,9 +77,14 @@ func (d *Dialer) DialTCP(ctx context.Context, addr string) (*net.TCPConn, error)
 
 // ListenUDP opens an unconnected UDP socket of the family of remote.
 func (d *Dialer) ListenUDP(ctx context.Context, remote net.IP) (*net.UDPConn, error) {
-	network, laddr := "udp4", "0.0.0.0:0"
+	return d.ListenUDPPort(ctx, remote, 0)
+}
+
+// ListenUDPPort is ListenUDP on a given local port (0 = any).
+func (d *Dialer) ListenUDPPort(ctx context.Context, remote net.IP, port uint16) (*net.UDPConn, error) {
+	network, laddr := "udp4", net.JoinHostPort("0.0.0.0", strconv.Itoa(int(port)))
 	if remote.To4() == nil {
-		network, laddr = "udp6", "[::]:0"
+		network, laddr = "udp6", net.JoinHostPort("::", strconv.Itoa(int(port)))
 	}
 	lc := &net.ListenConfig{Control: d.Control}
 	pc, err := lc.ListenPacket(ctx, network, laddr)

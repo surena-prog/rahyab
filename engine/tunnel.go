@@ -124,6 +124,10 @@ type upOptions struct {
 	// its context and is called when the link closes.
 	first       *warp.MasqueSession
 	firstCancel context.CancelFunc
+	// WireGuard: the race probe's source port (reused for the first
+	// attempt) and round trip (bounds how long that attempt may take).
+	wgPort uint16
+	wgRTT  time.Duration
 }
 
 // up starts strategy s towards ep on dev. dev is owned by the link (pass a
@@ -164,16 +168,24 @@ func (e *Engine) up(ctx context.Context, s *strategy.Strategy, ep netip.AddrPort
 		per := max(3*time.Second, o.timeout/3)
 		target := ep
 		for attempt := 0; ; attempt++ {
-			wg, err := tunnel.StartWireGuard(tunnel.WireGuardConfig{
+			cfg := tunnel.WireGuardConfig{
 				Profile: acct.WireGuard, Endpoint: target, Device: shared.Handle(), Dialer: e.cfg.Dialer,
 				Decoys: udp, Logf: e.cfg.Logf, OnDecoys: onDecoys,
-			})
+			}
+			wait := per
+			if attempt == 0 && o.wgPort != 0 {
+				// The probe's flow is known to work: reuse it, and do not
+				// wait long if the edge changed its mind.
+				cfg.LocalPort = o.wgPort
+				wait = min(per, max(2*time.Second, 4*o.wgRTT+time.Second))
+			}
+			wg, err := tunnel.StartWireGuard(cfg)
 			if err != nil {
 				l.close()
 				_ = shared.Close()
 				return nil, err
 			}
-			wait := min(per, time.Until(deadline))
+			wait = min(wait, time.Until(deadline))
 			hctx, cancel := context.WithTimeout(ctx, wait)
 			err = wg.WaitHandshake(hctx)
 			cancel()

@@ -287,6 +287,7 @@ func (ss *Session) bring(ctx context.Context, s *strategy.Strategy, pre *prepare
 	}
 	if pre != nil {
 		ep, opts.first, opts.firstCancel = pre.endpoint, pre.masque, pre.cancel
+		opts.wgPort, opts.wgRTT = pre.wgPort, pre.wgRTT
 	}
 	var dev tun.Device
 	var tnet *netstack.Net

@@ -34,6 +34,7 @@ type WireGuardConfig struct {
 	Verbose   bool // wireguard-go verbose logs
 	Logf      func(format string, args ...any)
 	OnDecoys  func(desync.UDPStats)
+	LocalPort uint16 // preferred UDP source port (0 = any)
 }
 
 // WireGuard is a running wireguard-go device.
@@ -79,7 +80,7 @@ func StartWireGuard(cfg WireGuardConfig) (*WireGuard, error) {
 	if cfg.Verbose {
 		logger.Verbosef = logf
 	}
-	bind := &NoiseBind{Dialer: cfg.Dialer, Decoys: cfg.Decoys, Reserved: cfg.Profile.Reserved, OnDecoys: cfg.OnDecoys}
+	bind := &NoiseBind{Dialer: cfg.Dialer, Decoys: cfg.Decoys, Reserved: cfg.Profile.Reserved, OnDecoys: cfg.OnDecoys, Port: cfg.LocalPort}
 	dev := device.NewDevice(cfg.Device, bind, logger)
 	ipc := fmt.Sprintf("private_key=%s\npublic_key=%s\nendpoint=%s\nallowed_ip=0.0.0.0/0\nallowed_ip=::/0\npersistent_keepalive_interval=%d\n",
 		priv, peer, cfg.Endpoint, cfg.KeepAlive)

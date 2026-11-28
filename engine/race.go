@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/rahyab/rahyab-core/desync"
+	"github.com/rahyab/rahyab-core/netx"
 	"github.com/rahyab/rahyab-core/strategy"
 	"github.com/rahyab/rahyab-core/warp"
 )
@@ -34,6 +35,8 @@ type prepared struct {
 	masque   *warp.MasqueSession // MASQUE: the established session
 	cancel   context.CancelFunc  // ends the session's context
 	took     time.Duration
+	wgPort   uint16        // WireGuard: source port that got an answer
+	wgRTT    time.Duration // WireGuard: handshake round trip of the probe
 }
 
 func (p *prepared) discard() {
@@ -59,14 +62,16 @@ func (e *Engine) prepare(ctx context.Context, s *strategy.Strategy, timeout time
 		if acct.WireGuard == nil {
 			return nil, errors.New("no wireguard profile")
 		}
-		// A handshake probe from a throwaway socket: the real tunnel then
-		// handshakes again on its own socket with the same decoys.
-		per := min(timeout, 5*time.Second)
+		// Handshake probes from throwaway sockets; the tunnel then reuses
+		// the source port of the winner. The edge picks a server per flow
+		// and some never answer this device, so two flows are probed at
+		// once (decoys on each) and a dead pair moves to another endpoint.
+		per := min(timeout, 4*time.Second)
 		var err error
 		for attempt := 0; attempt < 2; attempt++ {
-			r := warp.ProbeWireGuard(ctx, e.cfg.Dialer, acct.WireGuard, ep, s.UDP, per)
+			r := probePair(ctx, e.cfg.Dialer, acct.WireGuard, ep, s.UDP, per)
 			if r.Err == nil {
-				return &prepared{s: s, endpoint: ep, took: time.Since(start)}, nil
+				return &prepared{s: s, endpoint: ep, took: time.Since(start), wgPort: r.LocalPort, wgRTT: r.RTT}, nil
 			}
 			err = r.Err
 			if ctx.Err() != nil {
@@ -89,6 +94,25 @@ func (e *Engine) prepare(ctx context.Context, s *strategy.Strategy, timeout time
 		}
 		return &prepared{s: s, endpoint: m.Endpoint, masque: m, took: time.Since(start)}, nil
 	}
+}
+
+// probePair runs two WireGuard probes from different sockets and returns
+// the first success (or the last failure).
+func probePair(ctx context.Context, d *netx.Dialer, p *warp.WireGuardProfile, ep netip.AddrPort, decoys *desync.UDPPlan, timeout time.Duration) warp.ProbeResult {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	const n = 2
+	ch := make(chan warp.ProbeResult, n)
+	for range n {
+		go func() { ch <- warp.ProbeWireGuard(ctx, d, p, ep, decoys, timeout) }()
+	}
+	var r warp.ProbeResult
+	for range n {
+		if r = <-ch; r.Err == nil {
+			return r // the loser's socket closes when ctx is cancelled
+		}
+	}
+	return r
 }
 
 type raceResult struct {

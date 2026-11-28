@@ -154,6 +154,8 @@ const fa = {
 
   logs_title: "گزارش رویدادها",
   logs_copy: "کپی همه",
+  logs_file: "نمایش فایل گزارش",
+  logs_file_hint: "این گزارش در فایل هم ذخیره می‌شود؛ برای گزارش مشکل، فایل را بفرستید.",
   logs_empty: "هنوز رویدادی ثبت نشده.",
 
   about_title: "دربارهٔ رهیاب",
@@ -334,6 +336,8 @@ const en: Record<Key, string> = {
 
   logs_title: "Event log",
   logs_copy: "Copy all",
+  logs_file: "Show log file",
+  logs_file_hint: "The log is also saved to a file; attach it when reporting a problem.",
   logs_empty: "No events yet.",
 
   about_title: "About Rahyab",

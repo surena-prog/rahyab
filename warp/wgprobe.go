@@ -138,15 +138,35 @@ func BuildInitiation(priv, peerPub []byte, reserved [3]byte, sender uint32) ([]b
 
 // ProbeResult is the outcome of one endpoint probe.
 type ProbeResult struct {
-	Endpoint netip.AddrPort
-	RTT      time.Duration
-	Err      error
+	Endpoint  netip.AddrPort
+	LocalPort uint16 // source port of the probe
+	RTT       time.Duration
+	Err       error
 }
 
 // ProbeWireGuard sends one handshake initiation (optionally preceded by
-// decoys) and waits for a valid handshake response.
+// decoys) from a new socket and waits for a valid handshake response.
 func ProbeWireGuard(ctx context.Context, d *netx.Dialer, p *WireGuardProfile, ep netip.AddrPort, decoys *desync.UDPPlan, timeout time.Duration) ProbeResult {
+	if d == nil {
+		d = &netx.Dialer{}
+	}
+	conn, err := d.ListenUDP(ctx, net.UDPAddrFromAddrPort(ep).IP)
+	if err != nil {
+		return ProbeResult{Endpoint: ep, Err: err}
+	}
+	defer conn.Close()
+	return ProbeWireGuardOn(ctx, conn, p, ep, decoys, timeout)
+}
+
+// ProbeWireGuardOn probes from conn (left open). The WARP edge spreads flows
+// over servers by their addresses and ports, and a share of them never
+// answers a given device; ProbeResult.LocalPort tells the caller which
+// source port reached one that does, so the tunnel can reuse it.
+func ProbeWireGuardOn(ctx context.Context, conn *net.UDPConn, p *WireGuardProfile, ep netip.AddrPort, decoys *desync.UDPPlan, timeout time.Duration) ProbeResult {
 	res := ProbeResult{Endpoint: ep}
+	if la, ok := conn.LocalAddr().(*net.UDPAddr); ok {
+		res.LocalPort = uint16(la.Port)
+	}
 	priv, err1 := base64.StdEncoding.DecodeString(p.PrivateKey)
 	peer, err2 := base64.StdEncoding.DecodeString(p.PeerPublicKey)
 	if err := errors.Join(err1, err2); err != nil {
@@ -161,16 +181,7 @@ func ProbeWireGuard(ctx context.Context, d *netx.Dialer, p *WireGuardProfile, ep
 		res.Err = err
 		return res
 	}
-	if d == nil {
-		d = &netx.Dialer{}
-	}
 	addr := net.UDPAddrFromAddrPort(ep)
-	conn, err := d.ListenUDP(ctx, addr.IP)
-	if err != nil {
-		res.Err = err
-		return res
-	}
-	defer conn.Close()
 	if !decoys.Empty() {
 		if _, err := decoys.Run(desync.UDPConnSender(conn, addr)); err != nil {
 			res.Err = err
@@ -187,6 +198,8 @@ func ProbeWireGuard(ctx context.Context, d *netx.Dialer, p *WireGuardProfile, ep
 		deadline = dl
 	}
 	_ = conn.SetReadDeadline(deadline)
+	stop := context.AfterFunc(ctx, func() { _ = conn.SetReadDeadline(time.Now()) })
+	defer stop()
 	buf := make([]byte, 1500)
 	for {
 		n, from, err := conn.ReadFromUDPAddrPort(buf)

@@ -49,6 +49,10 @@ const (
 	deviceName  = "rahyab0"
 	installDir  = "/usr/local/lib/rahyab"
 	installPath = installDir + "/rahyab-tun"
+	// systemDir holds the copy the deb package makes at install time
+	// (postinst: "install --system --gid <rahyab group>").
+	systemDir   = "/usr/libexec/rahyab"
+	systemPath  = systemDir + "/rahyab-tun"
 	capNetAdmin = 12
 )
 
@@ -63,8 +67,13 @@ func main() {
 		fs := flag.NewFlagSet("install", flag.ExitOnError)
 		uid := fs.Int("uid", -1, "user id")
 		gid := fs.Int("gid", -1, "group id allowed to run the helper")
+		system := fs.Bool("system", false, "package install: "+systemPath+" for the group --gid")
 		_ = fs.Parse(os.Args[2:])
-		err = install(*uid, *gid)
+		if *system {
+			err = install(systemDir, systemPath, 1, *gid)
+		} else {
+			err = install(installDir, installPath, *uid, *gid)
+		}
 	case "uninstall":
 		err = uninstall()
 	case "serve":
@@ -80,8 +89,8 @@ func main() {
 	}
 }
 
-// install copies this executable into place and grants CAP_NET_ADMIN.
-func install(uid, gid int) error {
+// install copies this executable to path and grants CAP_NET_ADMIN.
+func install(dir, path string, uid, gid int) error {
 	if os.Geteuid() != 0 {
 		return errors.New("install must run as root")
 	}
@@ -96,15 +105,15 @@ func install(uid, gid int) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(installDir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	tmp := installPath + ".new"
+	tmp := path + ".new"
 	_ = os.Remove(tmp)
 	if err := os.WriteFile(tmp, data, 0o700); err != nil {
 		return err
 	}
-	// root:<user's group> 0750 — only that group may run it.
+	// root:<group> 0750 — only that group may run it.
 	if err := os.Chown(tmp, 0, gid); err != nil {
 		return err
 	}
@@ -115,7 +124,7 @@ func install(uid, gid int) error {
 		_ = os.Remove(tmp)
 		return fmt.Errorf("set file capability: %w", err)
 	}
-	return os.Rename(tmp, installPath)
+	return os.Rename(tmp, path)
 }
 
 // fileCaps encodes a VFS_CAP_REVISION_2 xattr granting caps as permitted

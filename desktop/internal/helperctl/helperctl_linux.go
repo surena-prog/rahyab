@@ -26,8 +26,29 @@ import (
 	"github.com/rahyab/rahyab-core/tunnel"
 )
 
-// InstalledPath is where "rahyab-tun install" puts the helper.
-const InstalledPath = "/usr/local/lib/rahyab/rahyab-tun"
+// InstalledPath is where "rahyab-tun install" (run by the app through
+// pkexec) puts the helper; SystemPath is the copy the deb package makes for
+// the members of the "rahyab" group.
+const (
+	InstalledPath = "/usr/local/lib/rahyab/rahyab-tun"
+	SystemPath    = "/usr/libexec/rahyab/rahyab-tun"
+)
+
+// usable returns the first helper this user may run that carries the
+// capability ("" if none). The package copy needs membership of the rahyab
+// group, effective from the next login; until then the app offers its own
+// one-time install.
+func usable() string {
+	for _, p := range []string{SystemPath, InstalledPath} {
+		if unix.Access(p, unix.X_OK) != nil {
+			continue
+		}
+		if sz, err := unix.Getxattr(p, "security.capability", nil); err == nil && sz > 0 {
+			return p
+		}
+	}
+	return ""
+}
 
 // UserSID identifies the user; on Linux it is the numeric uid.
 func UserSID() (string, error) { return strconv.Itoa(os.Getuid()), nil }
@@ -53,13 +74,7 @@ func HelperPath() (string, error) {
 
 // Installed reports whether the helper is installed with its capability and
 // this user may run it.
-func Installed(string) bool {
-	if unix.Access(InstalledPath, unix.X_OK) != nil {
-		return false
-	}
-	sz, err := unix.Getxattr(InstalledPath, "security.capability", nil)
-	return err == nil && sz > 0
-}
+func Installed(string) bool { return usable() != "" }
 
 // pkexec runs the helper as root after the desktop's password dialog.
 func pkexec(args ...string) error {
@@ -133,7 +148,12 @@ func Open(ctx context.Context, _ string, cfg tunproto.Config) (tun.Device, error
 	theirs := os.NewFile(uintptr(fds[1]), "fdsock-helper")
 	defer mine.Close()
 
-	cmd := exec.Command(InstalledPath, "serve")
+	path := usable()
+	if path == "" {
+		_ = theirs.Close()
+		return nil, errors.New("helper-not-installed")
+	}
+	cmd := exec.Command(path, "serve")
 	cmd.ExtraFiles = []*os.File{theirs} // fd 3
 	cmd.Stderr = os.Stderr
 	stdin, err := cmd.StdinPipe()

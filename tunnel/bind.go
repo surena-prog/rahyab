@@ -28,6 +28,9 @@ type NoiseBind struct {
 	Decoys   *desync.UDPPlan
 	Reserved [3]byte
 	OnDecoys func(desync.UDPStats)
+	// Port is the preferred local port when wireguard-go asks for any
+	// (a source port a probe found to reach a working edge server).
+	Port uint16
 
 	mu    sync.Mutex
 	conn4 *net.UDPConn
@@ -69,7 +72,14 @@ func (b *NoiseBind) Open(port uint16) ([]conn.ReceiveFunc, uint16, error) {
 		return nil, 0, conn.ErrBindAlreadyOpen
 	}
 	var fns []conn.ReceiveFunc
-	c4, err := b.listen("udp4", port)
+	var c4 *net.UDPConn
+	var err error
+	if port == 0 && b.Port != 0 {
+		c4, err = b.listen("udp4", b.Port)
+	}
+	if c4 == nil {
+		c4, err = b.listen("udp4", port)
+	}
 	if err == nil {
 		b.conn4 = c4
 		port = uint16(c4.LocalAddr().(*net.UDPAddr).Port)

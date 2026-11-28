@@ -33,13 +33,24 @@ var (
 	procInternetQueryOption = wininet.NewProc("InternetQueryOptionW")
 )
 
-// perConnOption mirrors INTERNET_PER_CONN_OPTIONW: a DWORD and a union of
-// DWORD / LPWSTR / FILETIME (8 bytes, pointer-aligned on 64-bit).
+// perConnOption mirrors INTERNET_PER_CONN_OPTIONW on 64-bit Windows: a DWORD
+// and a union of DWORD / LPWSTR / FILETIME (8 bytes at offset 8), 16 bytes.
+// No trailing padding field: Go pads a struct that ends in a zero-size
+// array, which made the array stride 24 and WinINET reject every call with
+// "Invalid parameter".
 type perConnOption struct {
 	Option uint32
 	Value  uintptr
-	_      [8 - unsafe.Sizeof(uintptr(0))]byte
 }
+
+// Compile-time layout checks (a negative constant does not convert to uint).
+const (
+	_ = uint(16 - unsafe.Sizeof(perConnOption{}))
+	_ = uint(unsafe.Sizeof(perConnOption{}) - 16)
+	_ = uint(8 - unsafe.Offsetof(perConnOption{}.Value))
+	_ = uint(32 - unsafe.Sizeof(perConnList{}))
+	_ = uint(unsafe.Sizeof(perConnList{}) - 32)
+)
 
 // perConnList mirrors INTERNET_PER_CONN_OPTION_LISTW.
 type perConnList struct {

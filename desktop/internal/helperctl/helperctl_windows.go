@@ -161,6 +161,13 @@ type shellExecuteInfo struct {
 	hProcess     windows.Handle
 }
 
+// SHELLEXECUTEINFOW is 112 bytes on 64-bit Windows (compile-time check).
+const (
+	_ = uint(112 - unsafe.Sizeof(shellExecuteInfo{}))
+	_ = uint(unsafe.Sizeof(shellExecuteInfo{}) - 112)
+	_ = uint(104 - unsafe.Offsetof(shellExecuteInfo{}.hProcess))
+)
+
 const (
 	seeMaskNoCloseProcess = 0x00000040
 	seeMaskNoAsync        = 0x00000100

@@ -186,7 +186,9 @@ func (e *Engine) Diagnose(ctx context.Context) Report {
 		for _, s := range []string{"162.159.192.1:2408", "162.159.193.10:500", "188.114.96.1:4500"} {
 			ep, _ := netip.ParseAddrPort(s)
 			run(func() {
-				res := warp.ProbeWireGuard(ctx, d, acct.WireGuard, ep, nil, 3*time.Second)
+				// Two flows: the edge ignores some flows of a device regardless
+				// of censorship, so one silent probe proves little.
+				res := probePair(ctx, d, acct.WireGuard, ep, nil, 3*time.Second)
 				c := Check{Name: "wireguard", Target: s, OK: res.Err == nil, Ms: res.RTT.Milliseconds()}
 				if res.Err != nil {
 					c.Detail, c.Verdict = res.Err.Error(), verdict(res.Err)

@@ -92,3 +92,22 @@ func TestConnectMasqueSOCKSAuto(t *testing.T) {
 		t.Fatalf("stats rx=%d tx=%d", rx, tx)
 	}
 }
+
+// Over HTTP/2 the edge sometimes answers with a host that is not the MASQUE
+// service (another key): the dialer reconnects instead of failing.
+func TestMasqueH2WrongBackendRetry(t *testing.T) {
+	e, srv := newMasqueEngine(t)
+	s := e.byID("h2-plain")
+	if s == nil {
+		t.Skip("no h2-plain strategy")
+	}
+	srv.WrongH2.Store(3)
+	if r := e.TestStrategy(context.Background(), s, netip.AddrPort{}, 8*time.Second); !r.OK {
+		t.Fatalf("after 3 wrong backends: %s", r.Error)
+	}
+	srv.WrongH2.Store(100)
+	r := e.TestStrategy(context.Background(), s, netip.AddrPort{}, 8*time.Second)
+	if r.OK || !strings.Contains(r.Error, "not the MASQUE backend") {
+		t.Fatalf("always wrong: %+v", r)
+	}
+}

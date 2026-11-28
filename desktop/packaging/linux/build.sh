@@ -74,19 +74,53 @@ Homepage: ${SOURCE_URL:-https://github.com/rahyab/rahyab-core}
 Description: Cloudflare WARP client with anti-censorship techniques
  Rahyab connects to Cloudflare WARP (MASQUE HTTP/3, HTTP/2 or WireGuard)
  and finds a technique that gets through DPI on the current network.
- System proxy mode needs no privileges; TUN mode installs a small helper
- with CAP_NET_ADMIN once (one password prompt).
+ System proxy mode needs no privileges. TUN mode uses a small helper with
+ CAP_NET_ADMIN, set up by this package for the "rahyab" group.
 CTL
-# The helper copy with the capability lives in /usr/local/lib/rahyab (made by
-# the app through pkexec); remove it together with the package.
+# TUN helper. dpkg cannot ship file capabilities, so postinst makes the
+# privileged copy: /usr/libexec/rahyab/rahyab-tun, root:rahyab 0750 with
+# cap_net_admin, and adds the installing user to the "rahyab" group (TUN mode
+# works without a password from the next login). Users outside the group, or
+# before that login, get the app's own one-time pkexec install
+# (/usr/local/lib/rahyab). Both copies go away with the package.
+cat > "$DEB/DEBIAN/postinst" <<'SH'
+#!/bin/sh
+set -e
+case "$1" in
+  configure)
+    if ! getent group rahyab >/dev/null; then
+      groupadd --system rahyab 2>/dev/null || addgroup --system rahyab >/dev/null 2>&1 || true
+    fi
+    GID=$(getent group rahyab | cut -d: -f3)
+    if [ -n "$GID" ] && /usr/lib/rahyab/rahyab-tun install --system --gid "$GID"; then
+      U="${SUDO_USER:-}"
+      if [ -z "$U" ] && [ -n "${PKEXEC_UID:-}" ]; then
+        U=$(getent passwd "$PKEXEC_UID" | cut -d: -f1)
+      fi
+      if [ -n "$U" ] && [ "$U" != root ] && usermod -aG rahyab "$U" 2>/dev/null; then
+        echo "rahyab: $U may use TUN mode without a password after logging in again"
+      fi
+    else
+      echo "rahyab: TUN helper not set up; the app will offer a one-time install" >&2
+    fi
+    ;;
+esac
+exit 0
+SH
+chmod 755 "$DEB/DEBIAN/postinst"
 cat > "$DEB/DEBIAN/postrm" <<'SH'
 #!/bin/sh
 set -e
 case "$1" in
   remove|purge)
+    rm -f /usr/libexec/rahyab/rahyab-tun /usr/libexec/rahyab/rahyab-tun.new
+    rmdir /usr/libexec/rahyab 2>/dev/null || true
     rm -f /usr/local/lib/rahyab/rahyab-tun /usr/local/lib/rahyab/rahyab-tun.new
     rmdir /usr/local/lib/rahyab 2>/dev/null || true ;;
 esac
+if [ "$1" = purge ] && getent group rahyab >/dev/null; then
+  groupdel rahyab 2>/dev/null || delgroup --system rahyab >/dev/null 2>&1 || true
+fi
 exit 0
 SH
 chmod 755 "$DEB/DEBIAN/postrm"

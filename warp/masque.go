@@ -43,6 +43,12 @@ const (
 // is not enrolled (any more) and the device must be re-registered.
 var ErrAccessDenied = errors.New("warp: device key rejected (tls: access denied), re-register")
 
+// ErrWrongBackend: the edge answered with a server that is not the MASQUE
+// service (over HTTP/2 a share of connections to the same address land on
+// a generic *.cloudflareclient.com host that rejects CONNECT-IP). It says
+// nothing about censorship; a new connection usually reaches the right one.
+var ErrWrongBackend = errors.New("warp: server key does not match the pinned key (not the MASQUE backend)")
+
 // MasqueTLSConfig builds the mutual-TLS config: a short lived self-signed
 // client certificate for the enrolled key, and pinning of the server key
 // returned at enrollment (the server certificate is not issued for the SNI).
@@ -85,7 +91,7 @@ func MasqueTLSConfig(p *MasqueProfile, sni string) (*tls.Config, error) {
 			}
 			pub, ok := cert.PublicKey.(*ecdsa.PublicKey)
 			if !ok || !pub.Equal(pinned) {
-				return errors.New("warp: server key does not match the pinned key")
+				return ErrWrongBackend
 			}
 			return nil
 		},
@@ -240,6 +246,26 @@ func dialH3(parent context.Context, c MasqueDialConfig, tlsConf *tls.Config) (*M
 	return &MasqueSession{IP: ipc, Endpoint: c.Endpoint, Handshake: time.Since(start), closeFns: []func(){closeAll}}, nil
 }
 
+// h2BackendAttempts bounds the reconnects after ErrWrongBackend (about half
+// of the HTTP/2 connections hit it, so four attempts fail ~6% of the time).
+const h2BackendAttempts = 5
+
+func dialH2TLS(ctx context.Context, c MasqueDialConfig, addr string, conf *tls.Config) (net.Conn, error) {
+	raw, err := c.Dialer.DialTCP(ctx, addr)
+	if err != nil {
+		return nil, err
+	}
+	tc := tls.Client(desync.Wrap(raw, c.TCP), conf)
+	if err := tc.HandshakeContext(ctx); err != nil {
+		_ = raw.Close()
+		if errors.Is(err, ErrWrongBackend) {
+			return nil, ErrWrongBackend
+		}
+		return nil, err
+	}
+	return tc, nil
+}
+
 func dialH2(parent context.Context, c MasqueDialConfig, tlsConf *tls.Config) (*MasqueSession, error) {
 	start := time.Now()
 	conf := tlsConf.Clone()
@@ -247,16 +273,14 @@ func dialH2(parent context.Context, c MasqueDialConfig, tlsConf *tls.Config) (*M
 	addr := c.Endpoint.String()
 	tr := &http2.Transport{
 		DialTLSContext: func(ctx context.Context, _, _ string, _ *tls.Config) (net.Conn, error) {
-			raw, err := c.Dialer.DialTCP(ctx, addr)
-			if err != nil {
-				return nil, err
+			var err error
+			for range h2BackendAttempts {
+				var tc net.Conn
+				if tc, err = dialH2TLS(ctx, c, addr, conf); !errors.Is(err, ErrWrongBackend) {
+					return tc, err
+				}
 			}
-			tc := tls.Client(desync.Wrap(raw, c.TCP), conf)
-			if err := tc.HandshakeContext(ctx); err != nil {
-				_ = raw.Close()
-				return nil, err
-			}
-			return tc, nil
+			return nil, err
 		},
 		ReadIdleTimeout: c.KeepAlive,
 		PingTimeout:     10 * time.Second,

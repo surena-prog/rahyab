@@ -57,6 +57,8 @@ const handlers: Record<string, (...a: any[]) => any> = {
     version: "0.2.0-preview", coreVersion: "0.2.0", catalogVersion: 0, dataDir: "C:\\Users\\you\\AppData\\Roaming\\Rahyab",
     tunSupported: true, os: params.get("os") || "windows", helperInstalled: params.get("helper") === "1", proxySupported: true, network: "Wi-Fi", caps: "{}", sourceUrl: "",
   }),
+  LogFile: () => "C:\\Users\\me\\AppData\\Roaming\\Rahyab\\rahyab.log",
+  ShowLogFile: () => undefined,
   Logs: () => ["20:14:02 system proxy -> http://127.0.0.1:10880/proxy.pac", "20:14:01 [connected] h2-tlsrec 162.159.198.2:443"],
   Connect: async () => {
     if (!settings.tosAccepted) throw new Error("tos-not-accepted");

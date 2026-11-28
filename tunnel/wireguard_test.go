@@ -140,3 +140,32 @@ func TestWireGuardTunnelWithDecoysAndSOCKS(t *testing.T) {
 		t.Fatalf("decoys sent: %d", decoyCount)
 	}
 }
+
+// The tunnel reuses the source port a probe found working.
+func TestNoiseBindPreferredPort(t *testing.T) {
+	probe, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4zero})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := uint16(probe.LocalAddr().(*net.UDPAddr).Port)
+	_ = probe.Close()
+	b := &NoiseBind{Dialer: nil, Port: want}
+	_, got, err := b.Open(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	if got != want {
+		t.Fatalf("port %d, want %d", got, want)
+	}
+	// Taken port: falls back to any.
+	b2 := &NoiseBind{Port: want}
+	_, got2, err := b2.Open(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b2.Close()
+	if got2 == want || got2 == 0 {
+		t.Fatalf("fallback port %d", got2)
+	}
+}

@@ -128,8 +128,9 @@ type Info struct {
 
 // Backend is the Wails service the UI talks to.
 type Backend struct {
-	dataDir string
-	emit    func(name string, data any)
+	dataDir  string
+	emit     func(name string, data any)
+	openPath func(path string) error // file manager, set by main
 
 	mu       sync.Mutex
 	core     *mobile.Core
@@ -143,8 +144,30 @@ type Backend struct {
 	network  netid.Network
 	monitor  chan struct{}
 
-	logMu sync.Mutex
-	logs  []string
+	logMu   sync.Mutex
+	logs    []string
+	logFile *os.File // DataDir/rahyab.log, kept across restarts for support
+	logSize int64
+}
+
+// logFileMax rotates rahyab.log to rahyab.log.1 at this size.
+const logFileMax = 1 << 20
+
+func (b *Backend) openLogFile() {
+	path := filepath.Join(b.dataDir, "rahyab.log")
+	if fi, err := os.Stat(path); err == nil && fi.Size() > logFileMax {
+		_ = os.Rename(path, path+".1")
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return
+	}
+	fi, _ := f.Stat()
+	b.logFile = f
+	if fi != nil {
+		b.logSize = fi.Size()
+	}
+	fmt.Fprintf(f, "---- %s Rahyab %s (core %s) %s/%s\n", time.Now().Format(time.RFC3339), Version, mobile.Version, runtime.GOOS, runtime.GOARCH)
 }
 
 // NewBackend loads settings and restores a system proxy left behind by a
@@ -160,6 +183,7 @@ func NewBackend(dataDir string) (*Backend, error) {
 		state:    State{State: "stopped"},
 		sys:      sysproxy.New(dataDir),
 	}
+	b.openLogFile()
 	if data, err := os.ReadFile(b.settingsPath()); err == nil {
 		_ = json.Unmarshal(data, &b.settings)
 	}
@@ -276,6 +300,14 @@ func (b *Backend) logf(format string, args ...any) {
 	b.logs = append(b.logs, line)
 	if len(b.logs) > 2000 {
 		b.logs = append([]string(nil), b.logs[len(b.logs)-1500:]...)
+	}
+	if b.logFile != nil {
+		n, _ := b.logFile.WriteString(line + "\n")
+		if b.logSize += int64(n); b.logSize > logFileMax {
+			_ = b.logFile.Close()
+			b.logFile = nil
+			b.openLogFile()
+		}
 	}
 	b.logMu.Unlock()
 	b.emit("rahyab:log", line)
@@ -402,6 +434,22 @@ func (b *Backend) Logs() []string {
 	b.logMu.Lock()
 	defer b.logMu.Unlock()
 	return append([]string(nil), b.logs...)
+}
+
+// LogFile is the path of the persistent log (for bug reports).
+func (b *Backend) LogFile() string { return filepath.Join(b.dataDir, "rahyab.log") }
+
+// ShowLogFile opens the file manager at the log file.
+func (b *Backend) ShowLogFile() error {
+	if b.openPath == nil {
+		return errors.New("not available")
+	}
+	b.logMu.Lock()
+	if b.logFile != nil {
+		_ = b.logFile.Sync()
+	}
+	b.logMu.Unlock()
+	return b.openPath(b.LogFile())
 }
 
 // Strategies returns the catalog as JSON (same format as Android).
@@ -770,4 +818,10 @@ func (b *Backend) teardown(errMsg string) {
 func (b *Backend) Shutdown() {
 	b.Disconnect()
 	_ = b.sys.Restore()
+	b.logMu.Lock()
+	if b.logFile != nil {
+		_ = b.logFile.Close()
+		b.logFile = nil
+	}
+	b.logMu.Unlock()
 }

@@ -44,6 +44,9 @@ type Server struct {
 	Profile  *warp.MasqueProfile // an enrolled client profile accepted by the server
 	TraceURL string
 	Sessions atomic.Int32
+	// WrongH2 makes the next n HTTP/2 connections present a certificate
+	// with another key, like the generic hosts of the real edge.
+	WrongH2 atomic.Int32
 
 	h3s *http3.Server
 	h2s *http.Server
@@ -119,6 +122,20 @@ func Start() (*Server, error) {
 	}
 	h2conf := base.Clone()
 	h2conf.NextProtos = []string{"h2"}
+	wkey, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	wrong, err := selfSigned(wkey)
+	if err != nil {
+		s.Close()
+		return nil, err
+	}
+	h2conf.Certificates = nil
+	h2conf.GetCertificate = func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
+		if s.WrongH2.Add(-1) >= 0 {
+			return &wrong, nil
+		}
+		s.WrongH2.Store(0)
+		return &cert, nil
+	}
 	s.h2s = &http.Server{Handler: http.HandlerFunc(s.serveH2), TLSConfig: h2conf, Protocols: new(http.Protocols)}
 	s.h2s.Protocols.SetHTTP2(true)
 	go s.h2s.Serve(tls.NewListener(s.tcp, h2conf))
