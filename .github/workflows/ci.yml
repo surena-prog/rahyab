@@ -65,7 +65,7 @@ jobs:
         run: bash ./gradlew assembleDebug lintDebug --no-daemon -Prahyab.versionName="0.0.0-${GITHUB_SHA::7}" -Prahyab.sourceUrl="${{ github.server_url }}/${{ github.repository }}"
 
       - name: Upload debug APK (arm64)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: rahyab-debug-arm64-v8a
           path: android/app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
@@ -73,7 +73,7 @@ jobs:
 
       - name: Upload lint report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: lint-report
           path: android/app/build/reports/lint-results-debug.html
@@ -130,7 +130,7 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq nsis > /dev/null
           bash desktop/packaging/windows/build.sh "0.0.0-${GITHUB_SHA::7}" amd64
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: rahyab-windows-amd64
           path: dist/windows/*
@@ -189,7 +189,7 @@ jobs:
         env:
           SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}
         run: bash desktop/packaging/linux/build.sh "0.0.0-${GITHUB_SHA::7}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: rahyab-linux-amd64
           path: dist/linux/*
@@ -220,7 +220,7 @@ jobs:
         env:
           SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}
         run: bash desktop/packaging/macos/build.sh "0.0.0-${GITHUB_SHA::7}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: rahyab-macos
           path: dist/macos/*
