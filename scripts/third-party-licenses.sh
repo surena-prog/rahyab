@@ -17,6 +17,8 @@ mods() {
       ./cmd/rahyab ./mobile ./cbridge 2>/dev/null || true
   done
   # Windows desktop app (separate module: Wails, wireguard/windows, go-winio).
+  # go:embed needs frontend/dist to exist, even before the UI is built.
+  mkdir -p desktop/frontend/dist && touch desktop/frontend/dist/.gitkeep
   for arch in amd64 arm64; do
     (cd desktop && GOOS=windows GOARCH=$arch CGO_ENABLED=0 go list -tags production -deps \
       -f '{{with .Module}}{{if not .Main}}{{if not .Replace}}{{.Path}} {{.Version}}{{end}}{{end}}{{end}}' \

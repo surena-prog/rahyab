@@ -108,7 +108,7 @@ jobs:
       - name: Build rahyab.aar
         run: |
           make android VERSION="${{ needs.version.outputs.name }}"
-          cp dist/rahyab.aar android/app/libs/
+          install -Dm644 dist/rahyab.aar android/app/libs/rahyab.aar
 
       - name: Release configuration (signing, update keys)
         shell: bash
@@ -148,7 +148,7 @@ jobs:
         working-directory: android
         run: |
           TASKS=(assembleRelease); [ "$SIGNED" = true ] && TASKS+=(bundleRelease)
-          ./gradlew "${TASKS[@]}" --no-daemon
+          bash ./gradlew "${TASKS[@]}" --no-daemon
 
       - name: Collect
         env:
@@ -221,7 +221,7 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq nsis > /dev/null
           (cd desktop && go test -count=1 ./internal/... ./cmd/...)
-          desktop/packaging/windows/build.sh "${{ needs.version.outputs.name }}" amd64 arm64
+          bash desktop/packaging/windows/build.sh "${{ needs.version.outputs.name }}" amd64 arm64
       - uses: actions/upload-artifact@v4
         with:
           name: windows

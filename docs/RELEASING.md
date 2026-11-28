@@ -50,7 +50,7 @@ base64 -w0 release.jks > release.jks.b64     # محتوای این فایل را
 
 ```bash
 make vet test race                         # هسته
-make android && cp dist/rahyab.aar android/app/libs/
+make android && mkdir -p android/app/libs && cp dist/rahyab.aar android/app/libs/
 cd android && ./gradlew assembleDebug      # نیاز: JDK 17، Android SDK 36، NDK r27
 ```
 

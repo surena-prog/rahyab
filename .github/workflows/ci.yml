@@ -31,7 +31,7 @@ jobs:
         run: |
           missing=$(git ls-files '*.go' '*.kt' '*.kts' | xargs grep -L 'SPDX-License-Identifier' || true)
           if [ -n "$missing" ]; then echo "::error::missing SPDX header:"; echo "$missing"; exit 1; fi
-          scripts/third-party-licenses.sh --check
+          bash scripts/third-party-licenses.sh --check
       - name: vet (gofmt + linux/windows/darwin/android)
         run: make vet
       - name: test
@@ -56,11 +56,11 @@ jobs:
       - name: Build rahyab.aar
         run: |
           make android VERSION="0.0.0-${GITHUB_SHA::7}"
-          cp dist/rahyab.aar android/app/libs/
+          install -Dm644 dist/rahyab.aar android/app/libs/rahyab.aar
 
       - name: assembleDebug + lint
         working-directory: android
-        run: ./gradlew assembleDebug lintDebug --no-daemon -Prahyab.versionName="0.0.0-${GITHUB_SHA::7}" -Prahyab.sourceUrl="${{ github.server_url }}/${{ github.repository }}"
+        run: bash ./gradlew assembleDebug lintDebug --no-daemon -Prahyab.versionName="0.0.0-${GITHUB_SHA::7}" -Prahyab.sourceUrl="${{ github.server_url }}/${{ github.repository }}"
 
       - name: Upload debug APK (arm64)
         uses: actions/upload-artifact@v4
@@ -89,7 +89,7 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Run lab (unprivileged netns + veth + AF_PACKET bridge)
-        run: scripts/censor-lab.sh -test.v
+        run: bash scripts/censor-lab.sh -test.v
       - name: Matrix
         if: always()
         run: cat dist/censor-lab.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
@@ -111,7 +111,9 @@ jobs:
           cache-dependency-path: desktop/frontend/package-lock.json
       - name: go.mod is tidy
         working-directory: desktop
-        run: go mod tidy -diff
+        run: |
+          mkdir -p frontend/dist && touch frontend/dist/.gitkeep   # go:embed needs the folder
+          go mod tidy -diff
       - name: vet + test (windows amd64/arm64 vet, linux tests with -race)
         working-directory: desktop
         run: |
@@ -123,7 +125,7 @@ jobs:
           SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq nsis > /dev/null
-          desktop/packaging/windows/build.sh "0.0.0-${GITHUB_SHA::7}" amd64
+          bash desktop/packaging/windows/build.sh "0.0.0-${GITHUB_SHA::7}" amd64
       - uses: actions/upload-artifact@v4
         with:
           name: rahyab-windows-amd64
@@ -144,6 +146,7 @@ jobs:
         working-directory: desktop
         shell: bash
         run: |
+          mkdir -p frontend/dist && touch frontend/dist/.gitkeep   # go:embed needs the folder
           go vet -tags production ./...
           go test -count=1 ./internal/... ./cmd/...
           go build -tags production -o rahyab.exe .

@@ -57,7 +57,7 @@ make windows-dll linux-so
 
 ```bash
 make android                              # dist/rahyab.aar (هم‌ترازی ۱۶KB برای Android 15+)
-cp dist/rahyab.aar android/app/libs/
+mkdir -p android/app/libs && cp dist/rahyab.aar android/app/libs/
 cd android
 echo "sdk.dir=$ANDROID_HOME" > local.properties
 ./gradlew assembleDebug lintDebug          # app/build/outputs/apk/debug/app-<abi>-debug.apk

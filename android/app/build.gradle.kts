@@ -111,7 +111,7 @@ android.sourceSets.getByName("main").assets.srcDir(legalAssetsDir)
 tasks.named("preBuild") { dependsOn(copyLegalAssets) }
 
 dependencies {
-    // Rahyab core built with: make -C .. android && cp ../dist/rahyab.aar app/libs/
+    // Rahyab core built with: make -C .. android && mkdir -p app/libs && cp ../dist/rahyab.aar app/libs/
     implementation(files("libs/rahyab.aar"))
 
     implementation(libs.androidx.core.ktx)
