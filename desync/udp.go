@@ -4,6 +4,7 @@
 package desync
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"sync"
@@ -34,6 +35,8 @@ func (f *UDPFake) source() (blobs.Source, error) {
 	return f.src, f.err
 }
 
+const maxUDPDelayBudget = 2 * time.Second
+
 // UDPPlan is the list of decoys sent before a UDP handshake (QUIC Initial or
 // WireGuard handshake initiation).
 type UDPPlan struct {
@@ -63,13 +66,28 @@ func (p *UDPPlan) Validate() error {
 	if p == nil {
 		return nil
 	}
+	if p.Settle < 0 || p.Settle > maxUDPDelayBudget {
+		return fmt.Errorf("udp settle must be between 0 and %s", maxUDPDelayBudget)
+	}
+	delayBudget := p.Settle
 	for _, f := range p.Fakes {
+		if f == nil {
+			return fmt.Errorf("udp plan contains a nil fake")
+		}
 		if f.Repeats <= 0 || f.Repeats > 100 {
 			return fmt.Errorf("fake %s: repeats must be 1..100", f.Blob)
 		}
 		if f.TTL < 0 || f.TTL > 255 {
 			return fmt.Errorf("fake %s: bad ttl", f.Blob)
 		}
+		if f.Gap < 0 || f.Gap > maxUDPDelayBudget {
+			return fmt.Errorf("fake %s: gap must be between 0 and %s", f.Blob, maxUDPDelayBudget)
+		}
+		gaps := f.Repeats - 1
+		if gaps > 0 && f.Gap > (maxUDPDelayBudget-delayBudget)/time.Duration(gaps) {
+			return fmt.Errorf("udp plan delays exceed %s", maxUDPDelayBudget)
+		}
+		delayBudget += time.Duration(gaps) * f.Gap
 		if _, err := f.source(); err != nil {
 			return err
 		}
@@ -91,13 +109,45 @@ type Sender struct {
 	SetTTL func(ttl int) (restore func(), err error)
 }
 
-// Run sends all decoys.
+// Run sends all decoys. Delays are bounded by Validate so a malformed or
+// user-supplied profile cannot stall a handshake indefinitely.
 func (p *UDPPlan) Run(s Sender) (UDPStats, error) {
+	return p.RunContext(context.Background(), s)
+}
+
+// RunContext sends all decoys and stops promptly when ctx is cancelled.
+func waitContext(ctx context.Context, d time.Duration) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if d <= 0 {
+		return nil
+	}
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
+}
+
+func (p *UDPPlan) RunContext(ctx context.Context, s Sender) (UDPStats, error) {
 	var st UDPStats
+	if err := ctx.Err(); err != nil {
+		return st, err
+	}
+	if err := p.Validate(); err != nil {
+		return st, err
+	}
 	if p.Empty() {
 		return st, nil
 	}
 	for _, f := range p.Fakes {
+		if err := ctx.Err(); err != nil {
+			return st, err
+		}
 		src, err := f.source()
 		if err != nil {
 			return st, err
@@ -123,13 +173,16 @@ func (p *UDPPlan) Run(s Sender) (UDPStats, error) {
 			st.Packets++
 			st.Bytes += len(b)
 			if f.Gap > 0 && i < f.Repeats-1 {
-				time.Sleep(f.Gap)
+				if err := waitContext(ctx, f.Gap); err != nil {
+					restore()
+					return st, err
+				}
 			}
 		}
 		restore()
 	}
-	if p.Settle > 0 {
-		time.Sleep(p.Settle)
+	if err := waitContext(ctx, p.Settle); err != nil {
+		return st, err
 	}
 	return st, nil
 }

@@ -46,6 +46,9 @@ func TestParseLineRejectsMalformedInput(t *testing.T) {
 		"x | X | h2 | split:pos=1:pos=2 |",
 		"x | X | h2 | fake:blob=stun:repeats=2:repats=4 |",
 		"x | X | h2 | tlsrec:rnd=10-20:pos=sniext+1 |",
+		"x | X | wg | fake:blob=rnd@10:gap=1-2ms |",
+		"x | X | wg | settle:ms=999999999999999999999999 |",
+		"x | X | h2 | delay:ms=10-2 |",
 		"x | X | h2 | split:pos=1 | extra | column",
 	} {
 		t.Run(line, func(t *testing.T) {

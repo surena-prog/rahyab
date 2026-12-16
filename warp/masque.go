@@ -191,7 +191,7 @@ func dialH3(parent context.Context, c MasqueDialConfig, tlsConf *tls.Config) (*M
 		return nil, err
 	}
 	if !c.UDP.Empty() {
-		st, err := c.UDP.Run(desync.UDPConnSender(udp, ep))
+		st, err := c.UDP.RunContext(ctx, desync.UDPConnSender(udp, ep))
 		if err != nil {
 			_ = udp.Close()
 			return nil, fmt.Errorf("decoys: %w", err)

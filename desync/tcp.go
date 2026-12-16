@@ -100,7 +100,7 @@ func (p *TCPPlan) Validate() error {
 	if p.DisorderTTL < 0 || p.DisorderTTL > 64 {
 		return fmt.Errorf("bad disorder ttl %d", p.DisorderTTL)
 	}
-	if p.Delay != nil && (p.Delay.Min < 0 || p.Delay.Max > 2*time.Second) {
+	if p.Delay != nil && (p.Delay.Min < 0 || p.Delay.Max < p.Delay.Min || p.Delay.Max > 2*time.Second) {
 		return errors.New("bad delay")
 	}
 	switch p.Payload {

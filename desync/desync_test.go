@@ -5,11 +5,13 @@ package desync
 
 import (
 	"bytes"
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
 	"math/big"
 	"net"
 	"testing"
@@ -143,6 +145,63 @@ func TestPlansAgainstRealTLSServer(t *testing.T) {
 				t.Fatal("plan was not applied")
 			}
 		})
+	}
+}
+
+func TestTCPPlanRejectsInvertedDelayRange(t *testing.T) {
+	plan := &TCPPlan{Delay: &DurRange{Min: 10 * time.Millisecond, Max: 2 * time.Millisecond}}
+	if err := plan.Validate(); err == nil {
+		t.Fatal("expected inverted delay range to be rejected")
+	}
+}
+
+func TestUDPPlanRejectsUnboundedDelays(t *testing.T) {
+	cases := map[string]*UDPPlan{
+		"negative settle":     {Settle: -time.Millisecond},
+		"settle over budget":  {Settle: maxUDPDelayBudget + time.Millisecond},
+		"aggregate fake gaps": {Fakes: []*UDPFake{{Blob: "rnd@10", Repeats: 100, Gap: 21 * time.Millisecond}}},
+		"nil fake":            {Fakes: []*UDPFake{nil}},
+	}
+	for name, plan := range cases {
+		t.Run(name, func(t *testing.T) {
+			if err := plan.Validate(); err == nil {
+				t.Fatal("expected invalid delay plan")
+			}
+		})
+	}
+}
+
+func TestUDPPlanRunContextCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	calls := 0
+	plan := &UDPPlan{Fakes: []*UDPFake{{Blob: "rnd@10", Repeats: 3, Gap: time.Second}}}
+	stats, err := plan.RunContext(ctx, Sender{Send: func([]byte) error {
+		calls++
+		cancel()
+		return nil
+	}})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("RunContext error = %v, want context.Canceled", err)
+	}
+	if calls != 1 || stats.Packets != 1 {
+		t.Fatalf("sent %d packets, stats=%+v; expected only the first packet", calls, stats)
+	}
+}
+
+func TestUDPPlanPropagatesSendError(t *testing.T) {
+	wantErr := errors.New("socket failure")
+	calls := 0
+	plan := &UDPPlan{Fakes: []*UDPFake{{Blob: "rnd@10", Repeats: 3}}}
+	stats, err := plan.Run(Sender{Send: func([]byte) error {
+		calls++
+		return wantErr
+	}})
+	if !errors.Is(err, wantErr) {
+		t.Fatalf("Run error = %v, want %v", err, wantErr)
+	}
+	if calls != 1 || stats.Packets != 0 {
+		t.Fatalf("send calls=%d stats=%+v", calls, stats)
 	}
 }
 

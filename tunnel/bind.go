@@ -162,7 +162,10 @@ func (b *NoiseBind) Send(bufs [][]byte, ep conn.Endpoint) error {
 		if len(p) >= 4 && p[0] >= 1 && p[0] <= 4 {
 			if p[0] == 1 && len(p) == 148 && !b.Decoys.Empty() {
 				st, err := b.Decoys.Run(desync.UDPConnSender(c, dst))
-				if err == nil && b.OnDecoys != nil {
+				if err != nil {
+					return err
+				}
+				if b.OnDecoys != nil {
 					b.OnDecoys(st)
 				}
 			}

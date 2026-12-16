@@ -184,6 +184,9 @@ func msRange(s string) (desync.DurRange, error) {
 	if err != nil {
 		return desync.DurRange{}, err
 	}
+	if r.Min < 0 || r.Max < r.Min || r.Max > int((2*time.Second)/time.Millisecond) {
+		return desync.DurRange{}, fmt.Errorf("bad duration range %q (expected 0..2000ms)", s)
+	}
 	return desync.DurRange{Min: time.Duration(r.Min) * time.Millisecond, Max: time.Duration(r.Max) * time.Millisecond}, nil
 }
 
@@ -297,6 +300,9 @@ func (s *Strategy) applyStep(tok string) error {
 			if err != nil {
 				return err
 			}
+			if d.Min != d.Max {
+				return fmt.Errorf("%s: gap must be a single duration", tok)
+			}
 			f.Gap = d.Min
 		}
 		u := s.udp()
@@ -308,6 +314,9 @@ func (s *Strategy) applyStep(tok string) error {
 		d, err := msRange(def(p["ms"], "1"))
 		if err != nil {
 			return err
+		}
+		if d.Min != d.Max {
+			return fmt.Errorf("%s: settle must be a single duration", tok)
 		}
 		s.udp().Settle = d.Min
 	default:

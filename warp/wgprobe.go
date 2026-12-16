@@ -183,7 +183,7 @@ func ProbeWireGuardOn(ctx context.Context, conn *net.UDPConn, p *WireGuardProfil
 	}
 	addr := net.UDPAddrFromAddrPort(ep)
 	if !decoys.Empty() {
-		if _, err := decoys.Run(desync.UDPConnSender(conn, addr)); err != nil {
+		if _, err := decoys.RunContext(ctx, desync.UDPConnSender(conn, addr)); err != nil {
 			res.Err = err
 			return res
 		}
