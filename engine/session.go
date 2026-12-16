@@ -354,6 +354,9 @@ func (ss *Session) monitor() {
 		ss.mu.Lock()
 		l := ss.cur
 		ss.mu.Unlock()
+		if l == nil {
+			continue // Close may have cleared the link while the ticker fired.
+		}
 		err := l.healthy()
 		if err == nil {
 			continue
@@ -397,12 +400,12 @@ func (ss *Session) failover(failing string) bool {
 
 func (ss *Session) finish(err error) {
 	ss.once.Do(func() {
-		ss.err = err
-		ss.cancel()
 		ss.mu.Lock()
+		ss.err = err
 		l := ss.cur
 		ss.cur = nil
 		ss.mu.Unlock()
+		ss.cancel()
 		if ss.socks != nil {
 			_ = ss.socks.Close()
 		}
@@ -432,7 +435,11 @@ func (ss *Session) Close() { ss.finish(nil) }
 func (ss *Session) Done() <-chan struct{} { return ss.done }
 
 // Err returns why the session ended (nil after Close).
-func (ss *Session) Err() error { return ss.err }
+func (ss *Session) Err() error {
+	ss.mu.Lock()
+	defer ss.mu.Unlock()
+	return ss.err
+}
 
 // SOCKSAddr returns the SOCKS5 listen address ("" in TUN mode).
 func (ss *Session) SOCKSAddr() string {

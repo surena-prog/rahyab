@@ -5,6 +5,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/netip"
@@ -84,6 +85,59 @@ func TestNetworkIDConcurrentAccess(t *testing.T) {
 		}
 	}()
 	wg.Wait()
+}
+
+func TestSessionErrConcurrentWithFinish(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	ss := &Session{
+		ctx:    ctx,
+		cancel: cancel,
+		o:      ConnectOptions{OnState: func(string, string) {}},
+		done:   make(chan struct{}),
+	}
+	want := errors.New("session stopped unexpectedly")
+
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for {
+				select {
+				case <-ss.Done():
+					return
+				default:
+					_ = ss.Err()
+				}
+			}
+		}()
+	}
+	ss.finish(want)
+	wg.Wait()
+	if got := ss.Err(); got != want {
+		t.Fatalf("Err() = %v, want %v", got, want)
+	}
+}
+
+func TestMonitorToleratesClosedSessionLink(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	ss := &Session{
+		ctx:    ctx,
+		cancel: cancel,
+		o:      ConnectOptions{HealthInterval: time.Millisecond, OnState: func(string, string) {}},
+	}
+	done := make(chan struct{})
+	go func() {
+		ss.monitor()
+		close(done)
+	}()
+	time.Sleep(10 * time.Millisecond)
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("monitor did not stop after cancellation")
+	}
 }
 
 func TestScanQuickWireGuard(t *testing.T) {
