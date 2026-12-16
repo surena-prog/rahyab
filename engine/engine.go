@@ -251,7 +251,11 @@ func (e *Engine) Strategies() ([]*strategy.Strategy, map[string]string) {
 func (e *Engine) Store() *probe.Store { return e.store }
 
 // NetworkID returns the current network id.
-func (e *Engine) NetworkID() string { return e.cfg.NetworkID }
+func (e *Engine) NetworkID() string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.cfg.NetworkID
+}
 
 // SetNetworkID switches the network whose results are used (call it when
 // the device changes Wi-Fi / SIM).

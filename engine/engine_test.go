@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -48,6 +49,41 @@ func newTestEngine(t *testing.T) (*Engine, *wgtest.Server) {
 		t.Fatal(err)
 	}
 	return e, srv
+}
+
+func TestNetworkIDConcurrentAccess(t *testing.T) {
+	e, err := New(Config{DataDir: t.TempDir(), NetworkID: "initial"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := e.NetworkID(); got != "initial" {
+		t.Fatalf("initial network id = %q", got)
+	}
+
+	const iterations = 500
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		for i := 0; i < iterations; i++ {
+			id := "wifi-a"
+			if i%2 == 0 {
+				id = "wifi-b"
+			}
+			e.SetNetworkID(id)
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		for i := 0; i < iterations; i++ {
+			switch got := e.NetworkID(); got {
+			case "initial", "wifi-a", "wifi-b":
+			default:
+				t.Errorf("unexpected network id %q", got)
+			}
+		}
+	}()
+	wg.Wait()
 }
 
 func TestScanQuickWireGuard(t *testing.T) {
