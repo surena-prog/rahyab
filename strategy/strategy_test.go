@@ -39,6 +39,23 @@ func TestParseLineSteps(t *testing.T) {
 	}
 }
 
+func TestParseLineRejectsMalformedInput(t *testing.T) {
+	for _, line := range []string{
+		"x | X | h2 | split:po=1 |",
+		"x | X | h2 | split:pos |",
+		"x | X | h2 | split:pos=1:pos=2 |",
+		"x | X | h2 | fake:blob=stun:repeats=2:repats=4 |",
+		"x | X | h2 | tlsrec:rnd=10-20:pos=sniext+1 |",
+		"x | X | h2 | split:pos=1 | extra | column",
+	} {
+		t.Run(line, func(t *testing.T) {
+			if _, err := ParseLine(line); err == nil {
+				t.Fatalf("ParseLine(%q) unexpectedly succeeded", line)
+			}
+		})
+	}
+}
+
 func TestTransportMismatch(t *testing.T) {
 	if _, err := ParseLine("x | X | wg | split:pos=1 |"); err == nil {
 		t.Fatal("TCP step on wireguard must fail")
