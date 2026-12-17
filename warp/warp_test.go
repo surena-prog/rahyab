@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -16,6 +17,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/rahyab/rahyab-core/desync"
 	"github.com/rahyab/rahyab-core/tlsx"
@@ -184,7 +186,19 @@ func asAPIError(err error, target **APIError) bool {
 	return false
 }
 
+func TestWireGuardProbeHonorsPreCanceledContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	res := ProbeWireGuard(ctx, nil, nil, netip.AddrPort{}, nil, time.Second)
+	if !errors.Is(res.Err, context.Canceled) {
+		t.Fatalf("probe error = %v, want context.Canceled", res.Err)
+	}
+}
+
 func TestEndpoints(t *testing.T) {
+	if got := RandomWireGuardEndpoints(-1); len(got) != 0 {
+		t.Fatalf("negative sample count returned %d endpoints", len(got))
+	}
 	for _, tr := range []Transport{MasqueH3, MasqueH2, WireGuard} {
 		if len(DefaultEndpoints(tr)) == 0 {
 			t.Fatalf("no endpoints for %s", tr)

@@ -5,11 +5,13 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/netip"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -48,6 +50,120 @@ func newTestEngine(t *testing.T) (*Engine, *wgtest.Server) {
 		t.Fatal(err)
 	}
 	return e, srv
+}
+
+func TestNetworkIDConcurrentAccess(t *testing.T) {
+	e, err := New(Config{DataDir: t.TempDir(), NetworkID: "initial"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := e.NetworkID(); got != "initial" {
+		t.Fatalf("initial network id = %q", got)
+	}
+
+	const iterations = 500
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		for i := 0; i < iterations; i++ {
+			id := "wifi-a"
+			if i%2 == 0 {
+				id = "wifi-b"
+			}
+			e.SetNetworkID(id)
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		for i := 0; i < iterations; i++ {
+			switch got := e.NetworkID(); got {
+			case "initial", "wifi-a", "wifi-b":
+			default:
+				t.Errorf("unexpected network id %q", got)
+			}
+		}
+	}()
+	wg.Wait()
+}
+
+func TestSessionErrConcurrentWithFinish(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	ss := &Session{
+		ctx:    ctx,
+		cancel: cancel,
+		o:      ConnectOptions{OnState: func(string, string) {}},
+		done:   make(chan struct{}),
+	}
+	want := errors.New("session stopped unexpectedly")
+
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for {
+				select {
+				case <-ss.Done():
+					return
+				default:
+					_ = ss.Err()
+				}
+			}
+		}()
+	}
+	ss.finish(want)
+	wg.Wait()
+	if got := ss.Err(); got != want {
+		t.Fatalf("Err() = %v, want %v", got, want)
+	}
+}
+
+func TestMonitorToleratesClosedSessionLink(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	ss := &Session{
+		ctx:    ctx,
+		cancel: cancel,
+		o:      ConnectOptions{HealthInterval: time.Millisecond, OnState: func(string, string) {}},
+	}
+	done := make(chan struct{})
+	go func() {
+		ss.monitor()
+		close(done)
+	}()
+	time.Sleep(10 * time.Millisecond)
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("monitor did not stop after cancellation")
+	}
+}
+
+func TestScanEndpointsRejectsUnsafeLimits(t *testing.T) {
+	e := &Engine{}
+	for _, tc := range []struct {
+		n, concurrency int
+	}{
+		{n: 0, concurrency: 1},
+		{n: -1, concurrency: 1},
+		{n: 10_001, concurrency: 1},
+		{n: 1, concurrency: 257},
+	} {
+		if _, err := e.ScanEndpoints(context.Background(), tc.n, tc.concurrency, ""); err == nil {
+			t.Errorf("ScanEndpoints(%d, %d) accepted unsafe limits", tc.n, tc.concurrency)
+		}
+	}
+}
+
+func TestScanEndpointsReportsCancellation(t *testing.T) {
+	e, _ := newTestEngine(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err := e.ScanEndpoints(ctx, 4, 2, "")
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("ScanEndpoints error = %v, want context.Canceled", err)
+	}
 }
 
 func TestScanQuickWireGuard(t *testing.T) {

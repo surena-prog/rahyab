@@ -147,6 +147,9 @@ type ProbeResult struct {
 // ProbeWireGuard sends one handshake initiation (optionally preceded by
 // decoys) from a new socket and waits for a valid handshake response.
 func ProbeWireGuard(ctx context.Context, d *netx.Dialer, p *WireGuardProfile, ep netip.AddrPort, decoys *desync.UDPPlan, timeout time.Duration) ProbeResult {
+	if err := ctx.Err(); err != nil {
+		return ProbeResult{Endpoint: ep, Err: err}
+	}
 	if d == nil {
 		d = &netx.Dialer{}
 	}
@@ -164,6 +167,10 @@ func ProbeWireGuard(ctx context.Context, d *netx.Dialer, p *WireGuardProfile, ep
 // source port reached one that does, so the tunnel can reuse it.
 func ProbeWireGuardOn(ctx context.Context, conn *net.UDPConn, p *WireGuardProfile, ep netip.AddrPort, decoys *desync.UDPPlan, timeout time.Duration) ProbeResult {
 	res := ProbeResult{Endpoint: ep}
+	if err := ctx.Err(); err != nil {
+		res.Err = err
+		return res
+	}
 	if la, ok := conn.LocalAddr().(*net.UDPAddr); ok {
 		res.LocalPort = uint16(la.Port)
 	}
@@ -183,7 +190,7 @@ func ProbeWireGuardOn(ctx context.Context, conn *net.UDPConn, p *WireGuardProfil
 	}
 	addr := net.UDPAddrFromAddrPort(ep)
 	if !decoys.Empty() {
-		if _, err := decoys.Run(desync.UDPConnSender(conn, addr)); err != nil {
+		if _, err := decoys.RunContext(ctx, desync.UDPConnSender(conn, addr)); err != nil {
 			res.Err = err
 			return res
 		}

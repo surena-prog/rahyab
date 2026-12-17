@@ -163,8 +163,8 @@ func (e *Engine) Scan(ctx context.Context, o ScanOptions) ([]TestResult, error) 
 				r.Error = "second check failed: " + r2.Error
 			}
 		}
-		if ctx.Err() != nil && !r.OK {
-			return out, ctx.Err() // cancelled: don't record a fake failure
+		if ctx.Err() != nil {
+			return out, ctx.Err() // cancellation must not record a partial confirmation
 		}
 		if !o.NoRecord {
 			if r.OK {

@@ -46,7 +46,7 @@ func ParseList(text string, onError func(line int, err error)) ([]*Strategy, err
 // ParseLine parses "id | name | transport | steps | tags".
 func ParseLine(line string) (*Strategy, error) {
 	cols := strings.Split(line, "|")
-	if len(cols) < 4 {
+	if len(cols) < 4 || len(cols) > 5 {
 		return nil, fmt.Errorf("expected: id | name | transport | steps [| tags]")
 	}
 	for i := range cols {
@@ -132,14 +132,36 @@ func (s *Strategy) clone() (*Strategy, error) {
 }
 
 // params parses "fn:k=v:k=v". Values may contain '@' and ',' but not ':'.
-func params(tok string) (string, map[string]string) {
+func params(tok string) (string, map[string]string, error) {
 	parts := strings.Split(tok, ":")
 	m := map[string]string{}
-	for _, p := range parts[1:] {
-		k, v, _ := strings.Cut(p, "=")
+	for _, part := range parts[1:] {
+		k, v, ok := strings.Cut(part, "=")
+		if !ok || k == "" {
+			return "", nil, fmt.Errorf("malformed parameter %q", part)
+		}
+		if _, exists := m[k]; exists {
+			return "", nil, fmt.Errorf("duplicate parameter %q", k)
+		}
 		m[k] = v
 	}
-	return parts[0], m
+	return parts[0], m, nil
+}
+
+func onlyParams(tok string, p map[string]string, allowed ...string) error {
+	for key := range p {
+		ok := false
+		for _, name := range allowed {
+			if key == name {
+				ok = true
+				break
+			}
+		}
+		if !ok {
+			return fmt.Errorf("%s: unknown parameter %q", tok, key)
+		}
+	}
+	return nil
 }
 
 func intRange(s string) (desync.Range, error) {
@@ -162,28 +184,51 @@ func msRange(s string) (desync.DurRange, error) {
 	if err != nil {
 		return desync.DurRange{}, err
 	}
+	if r.Min < 0 || r.Max < r.Min || r.Max > int((2*time.Second)/time.Millisecond) {
+		return desync.DurRange{}, fmt.Errorf("bad duration range %q (expected 0..2000ms)", s)
+	}
 	return desync.DurRange{Min: time.Duration(r.Min) * time.Millisecond, Max: time.Duration(r.Max) * time.Millisecond}, nil
 }
 
 func (s *Strategy) applyStep(tok string) error {
-	fn, p := params(tok)
+	fn, p, err := params(tok)
+	if err != nil {
+		return fmt.Errorf("%s: %w", tok, err)
+	}
 	switch fn {
-	case "split", "disorder":
+	case "split":
+		if err := onlyParams(tok, p, "pos"); err != nil {
+			return err
+		}
 		ms, err := tlsx.ParseMarkers(def(p["pos"], "2"))
 		if err != nil {
 			return err
 		}
 		t := s.tcp()
 		t.Split = append(t.Split, ms...)
-		if fn == "disorder" {
-			t.Disorder = true
-			if v, ok := p["ttl"]; ok {
-				if t.DisorderTTL, err = strconv.Atoi(v); err != nil {
-					return fmt.Errorf("%s: bad ttl", tok)
-				}
+	case "disorder":
+		if err := onlyParams(tok, p, "pos", "ttl"); err != nil {
+			return err
+		}
+		ms, err := tlsx.ParseMarkers(def(p["pos"], "2"))
+		if err != nil {
+			return err
+		}
+		t := s.tcp()
+		t.Split = append(t.Split, ms...)
+		t.Disorder = true
+		if v, ok := p["ttl"]; ok {
+			if t.DisorderTTL, err = strconv.Atoi(v); err != nil {
+				return fmt.Errorf("%s: bad ttl", tok)
 			}
 		}
 	case "tlsrec":
+		if err := onlyParams(tok, p, "rnd", "pos"); err != nil {
+			return err
+		}
+		if p["rnd"] != "" && p["pos"] != "" {
+			return fmt.Errorf("%s: rnd and pos are mutually exclusive", tok)
+		}
 		t := s.tcp()
 		if r, ok := p["rnd"]; ok {
 			rr, err := intRange(r)
@@ -199,18 +244,27 @@ func (s *Strategy) applyStep(tok string) error {
 			t.TLSRec = append(t.TLSRec, ms...)
 		}
 	case "chunk":
+		if err := onlyParams(tok, p, "len"); err != nil {
+			return err
+		}
 		r, err := intRange(def(p["len"], "10-30"))
 		if err != nil {
 			return err
 		}
 		s.tcp().Chunk = &r
 	case "delay":
+		if err := onlyParams(tok, p, "ms"); err != nil {
+			return err
+		}
 		d, err := msRange(def(p["ms"], "1"))
 		if err != nil {
 			return err
 		}
 		s.tcp().Delay = &d
 	case "oob":
+		if err := onlyParams(tok, p, "pos", "byte"); err != nil {
+			return err
+		}
 		m, err := tlsx.ParseMarker(def(p["pos"], "midsld"))
 		if err != nil {
 			return err
@@ -223,6 +277,9 @@ func (s *Strategy) applyStep(tok string) error {
 		}
 		s.tcp().OOB = &desync.OOB{At: m, Byte: byte(b)}
 	case "fake":
+		if err := onlyParams(tok, p, "blob", "repeats", "ttl", "gap"); err != nil {
+			return err
+		}
 		f := &desync.UDPFake{Blob: p["blob"], Repeats: 1}
 		if f.Blob == "" {
 			return fmt.Errorf("%s: blob is required", tok)
@@ -243,14 +300,23 @@ func (s *Strategy) applyStep(tok string) error {
 			if err != nil {
 				return err
 			}
+			if d.Min != d.Max {
+				return fmt.Errorf("%s: gap must be a single duration", tok)
+			}
 			f.Gap = d.Min
 		}
 		u := s.udp()
 		u.Fakes = append(u.Fakes, f)
 	case "settle":
+		if err := onlyParams(tok, p, "ms"); err != nil {
+			return err
+		}
 		d, err := msRange(def(p["ms"], "1"))
 		if err != nil {
 			return err
+		}
+		if d.Min != d.Max {
+			return fmt.Errorf("%s: settle must be a single duration", tok)
 		}
 		s.udp().Settle = d.Min
 	default:
@@ -295,7 +361,10 @@ func (s *Strategy) importZapret(args []string) []string {
 }
 
 func (s *Strategy) translateDesync(v string) bool {
-	fn, p := params(v)
+	fn, p, err := params(v)
+	if err != nil {
+		return false
+	}
 	onlyKeys := func(allowed ...string) bool {
 		for k := range p {
 			ok := false

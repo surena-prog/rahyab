@@ -84,6 +84,15 @@ func DefaultEndpoints(t Transport) []netip.AddrPort {
 // RandomWireGuardEndpoints samples n distinct endpoints from the WireGuard
 // prefixes × ports space (for the scanner).
 func RandomWireGuardEndpoints(n int) []netip.AddrPort {
+	if n <= 0 {
+		return nil
+	}
+	// Every configured prefix is /24, so there are 254 usable addresses
+	// per prefix and one candidate for each configured port.
+	maxEndpoints := len(WireGuardPrefixes) * 254 * len(WireGuardPorts)
+	if n > maxEndpoints {
+		n = maxEndpoints
+	}
 	prefixes := make([]netip.Prefix, 0, len(WireGuardPrefixes))
 	for _, p := range WireGuardPrefixes {
 		prefixes = append(prefixes, netip.MustParsePrefix(p))
