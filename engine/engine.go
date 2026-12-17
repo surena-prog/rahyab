@@ -392,7 +392,18 @@ func (e *Engine) ResetAccount(t warp.Transport) error {
 
 // ScanEndpoints probes WireGuard endpoints with a handshake (optionally with
 // the decoys of strategy decoyID) and returns the reachable ones by RTT.
+// Requests are bounded to avoid accidental resource exhaustion from callers.
 func (e *Engine) ScanEndpoints(ctx context.Context, n, concurrency int, decoyID string) ([]warp.ProbeResult, error) {
+	const maxEndpoints, maxConcurrency = 10_000, 256
+	if n < 1 || n > maxEndpoints {
+		return nil, fmt.Errorf("engine: endpoint count must be between 1 and %d", maxEndpoints)
+	}
+	if concurrency <= 0 {
+		concurrency = 32
+	}
+	if concurrency > maxConcurrency {
+		return nil, fmt.Errorf("engine: endpoint concurrency must not exceed %d", maxConcurrency)
+	}
 	if err := e.EnsureAccount(ctx, warp.WireGuard); err != nil {
 		return nil, err
 	}
@@ -402,9 +413,6 @@ func (e *Engine) ScanEndpoints(ctx context.Context, n, concurrency int, decoyID 
 	}
 	prof := e.Account().WireGuard
 	eps := warp.RandomWireGuardEndpoints(n)
-	if concurrency <= 0 {
-		concurrency = 32
-	}
 	results := make([]warp.ProbeResult, len(eps))
 	sem := make(chan struct{}, concurrency)
 	var wg sync.WaitGroup
@@ -418,6 +426,9 @@ func (e *Engine) ScanEndpoints(ctx context.Context, n, concurrency int, decoyID 
 		}(i, ep)
 	}
 	wg.Wait()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	var ok []warp.ProbeResult
 	for _, r := range results {
 		if r.Err == nil {

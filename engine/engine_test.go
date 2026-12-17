@@ -140,6 +140,32 @@ func TestMonitorToleratesClosedSessionLink(t *testing.T) {
 	}
 }
 
+func TestScanEndpointsRejectsUnsafeLimits(t *testing.T) {
+	e := &Engine{}
+	for _, tc := range []struct {
+		n, concurrency int
+	}{
+		{n: 0, concurrency: 1},
+		{n: -1, concurrency: 1},
+		{n: 10_001, concurrency: 1},
+		{n: 1, concurrency: 257},
+	} {
+		if _, err := e.ScanEndpoints(context.Background(), tc.n, tc.concurrency, ""); err == nil {
+			t.Errorf("ScanEndpoints(%d, %d) accepted unsafe limits", tc.n, tc.concurrency)
+		}
+	}
+}
+
+func TestScanEndpointsReportsCancellation(t *testing.T) {
+	e, _ := newTestEngine(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err := e.ScanEndpoints(ctx, 4, 2, "")
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("ScanEndpoints error = %v, want context.Canceled", err)
+	}
+}
+
 func TestScanQuickWireGuard(t *testing.T) {
 	e, _ := newTestEngine(t)
 	res, err := e.Scan(context.Background(), ScanOptions{Quick: true, Want: 2, Transports: []string{"wireguard"}, Timeout: 5 * time.Second})
